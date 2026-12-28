@@ -306,7 +306,7 @@ class Okno(tk.Tk):
             if j is None or j>=len(n):   # nagroda z grozna korona musi byc wyraznie drozsza
                 pew=[(a['cena']*(.65 if a['uwaga'] else 1),-q) for q,a in enumerate(n) if a['cena'] and not a['loteria']];j=-max(pew)[1] if pew else 0
             o['j']=j
-            if n: a=n[j];v=a['cena'] or (25 if a['loteria'] else 0);d=v>=2.5;o.update(dobry=d,opis=(ex(a['cena'],s.c['kurs']) if a['cena'] else 'loteria') if d else 'pomiń',kolor=(40,150,90) if d else (110,110,110),war=(v if d else -6,bool(a['uwaga'])))
+            if n: a=n[j];v=a['cena'] or (25 if a['loteria'] else 0);d=v>=2.5;o.update(dobry=d,opis=(ex(a['cena'],s.c['kurs']) if a['cena'] else 'loteria') if d else 'pomiń',kolor=(40,150,90) if d else (110,110,110),war=(v if d else -2,bool(a['uwaga'])))
         c=s.m.plan(lambda o:o['war'],s.ile_,boss=s.boss_);det=any(o['typ']=='deto' for o in s.m.ob)
         if not s.m.ob:
             s.q.put(('dym',('Nie widzę tu ekspedycji','\ue7ba',ZLOTO)));s.q.put(('plan',(None,[],'',False)));return

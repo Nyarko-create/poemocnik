@@ -22,17 +22,22 @@ Spisane z kodu 2026-12-28. Zmieniasz wagę w kodzie, zmień też tutaj.
 
 Groźne korony: Bloodletting, Toxic, Vision, Arcane, Momentum, Death, Rebirth, Time, Bond.
 
-## 4. Ile co jest warte w planie (`mapa.py`, `plan`)
-| Cel | Punkty |
-|---|---|
-| Opłacalny kamień | cena × 4, ale najwyżej cena + 35 |
-| Boss, gdy włączony | 50 (szacunek) |
-| Boss, gdy wyłączony | -30, plan go omija |
-| Złota skrzynia | 14 (szacunek) |
-| Zwykła skrzynia | 6 (szacunek) |
-| Kamień „pomiń” | -6 |
+## 4. Ile co jest warte w planie (`mapa.py`, `EX`), w Exalted
+| Cel | Wartość | Skąd |
+|---|---|---|
+| Opłacalny kamień | jego cena | poe.ninja |
+| Zwykła skrzynia | 1,5 | szacunek z ceny tabletu, niżej |
+| Złota skrzynia | 14 | założenie: 4% szansy na Divine Orb |
+| Boss, gdy włączony | 30 | założenie: ma być na trasie |
+| Boss, gdy wyłączony | -30 | plan go omija |
+| Kamień „pomiń” | -2 | |
 
-Przykłady: 4,7 Ex to 19 punktów, 11 Ex to 44, 31 Ex to 66.
+**Skąd 1,5 Ex (2026-12-28):** nie ma opublikowanych średnich łupów ze zwykłej ekspedycji.
+Biały Expedition Tablet kosztuje ok. 65 Ex i ma 10 użyć, czyli ok. 6,5 Ex za ekspedycję, a magiczny i rzadki 1,6-3 Ex.
+W 7 zapisanych ekspedycjach było średnio ok. 10 skrzyń, więc wychodzi najwyżej ok. 0,65 Ex za skrzynię.
+Cena tabletu nie liczy czasu gracza, więc wzięto trochę więcej: 1,5 Ex.
+Wielka ekspedycja daje ok. 1758 Ex na mapę (67 map, farmofexile.com), ale z drogimi tabletami i 15 ładunkami, więc nie nadaje się do porównania.
+Czerwone flagi (potwory) mogą dać Logbook za ok. 22 Ex, ale szansy nikt nie podał, a program flag nie widzi.
 
 ## 5. Trasa ładunków
 - Jeden ciąg od detonatora. Bez detonatora nie ma planu.

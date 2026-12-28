@@ -10,6 +10,8 @@ D=S.D;GR=(1481.5,86.3)
 _h=json.load(open(os.path.join(D,'hom.json')));H=np.array([[_h[0],_h[1],_h[2]],[_h[3],_h[4],_h[5]],[_h[6],_h[7],1]]);HI=np.linalg.inv(H)
 IK=np.load(os.path.join(D,'ikony.npz'));ZN=np.load(os.path.join(D,'znaki.npz')) if os.path.exists(os.path.join(D,'znaki.npz')) else None
 PR=12.6      # promien wybuchu
+# wartosci w Ex; skrzynia z ceny Expedition Tablet, zlota i boss to zalozenia (ZASADY.md, punkt 4)
+EX=dict(skrzynia=1.5,zlota=14,boss=30)
 ZASIEG=42.   # najdluzszy sprawdzony odstep ladunkow
 def na_plask(x,y): q=HI@[x,y,1];return (q[:2]/q[2])
 def na_ekran(u,v): q=H@[u,v,1];return (q[:2]/q[2])
@@ -112,9 +114,9 @@ class Mapa:
         cel=[]
         for o in s.ob:
             if o['typ']=='deto' or o.get('poza'): continue
-            if o['typ']=='kamien': w,gr=wartosc(o);w=min(4*w,w+35) if w>0 else w   # im drozszy kamien, tym wiecej skrzyn jest wart
-            elif o['typ']=='boss': w,gr=(50 if boss else -30),False
-            else: w,gr=(14 if o.get('zloto') else 6),False
+            if o['typ']=='kamien': w,gr=wartosc(o)
+            elif o['typ']=='boss': w,gr=(EX['boss'] if boss else -30),False
+            else: w,gr=EX['zlota' if o.get('zloto') else 'skrzynia'],False
             cel.append((o['p'],w,gr,o['typ']))
         P=[c[0] for c in cel if c[1]>0];kan=list(P)
         kan+=[(a+b)/2 for a,b in itertools.combinations(P,2) if odl(a,b)<2*PR*.88]
@@ -129,7 +131,7 @@ class Mapa:
                     if q/k<=zasieg: kan+=[a+(b-a)*i/k for i in range(1,k)];break
         if not kan: return []
         # dojscie do kazdego oplacalnego kamienia i bossa nie moze wypasc przy przerzedzaniu
-        waz=[];D=[c[0] for c in cel if c[1]>15]
+        waz=[];D=[c[0] for c in cel if c[1]>=2.5]
         for x,y in [(det['p'],p) for p in D]+list(itertools.combinations(D,2)):
             k=int(np.ceil(odl(x,y)/(zasieg*.98)));waz+=[x+(y-x)*i/k for i in range(1,k)] if 1<k<6 else []
         if len(kan)>420: kan=kan[:len(P)]+kan[len(P)::len(kan)//400+1]
@@ -140,7 +142,7 @@ class Mapa:
         kk=np.hypot(kan[:,None,0]-kan[None,:,0],(kan[:,None,1]-kan[None,:,1])*1.12);kd=np.array([odl(k,det['p']) for k in kan])
         st=[(0.,(),np.zeros(len(cel),bool),0.)];naj=(0,())
         # obietnica: cenny cel, do ktorego starczy jeszcze ladunkow; tylko do wyboru sciezek wartych dalszego liczenia
-        cen=np.nonzero(W>15)[0];hop=np.ceil(np.maximum(d[:,cen]-PR*.88,0)/zasieg)
+        cen=np.nonzero(W>=2.5)[0];hop=np.ceil(np.maximum(d[:,cen]-PR*.88,0)/zasieg)
         def obiet(j,z,zost): return (W[cen]*((hop[j]<=zost)&~z[cen])*.9**hop[j]).max(initial=0)
         for i in range(ile):
             nowe=[]
@@ -149,7 +151,7 @@ class Mapa:
                 for j in np.nonzero(dd<=zasieg)[0]:
                     n=zas[j]&~z
                     if not n.any() and (i==ile-1 or dd[j]<zasieg*.5): continue
-                    q=w+W[n].sum()-(2 if not n.any() else 0)-.05*dd[j]/10-(1.5*(ile-1-i) if (gr&n).any() else 0);nowe.append((q,c+(j,),z|n,dl+dd[j]))
+                    q=w+W[n].sum()-(.4 if not n.any() else 0)-.05*dd[j]/10-(.5*(ile-1-i) if (gr&n).any() else 0);nowe.append((q,c+(j,),z|n,dl+dd[j]))
             if not nowe: break
             nowe.sort(key=lambda q:-q[0]);u={}
             if i<ile-1 and len(cen): nowe=sorted(nowe[:6000],key=lambda q:-q[0]-obiet(q[1][-1],q[2],ile-1-i))
@@ -159,7 +161,7 @@ class Mapa:
                 if len(u)>=500: break
             st=list(u.values())
             for w,c,z,dl in st:
-                k=w-(2 if (zas[c[-1]]&kam).any() else 0)
+                k=w-(.5 if (zas[c[-1]]&kam).any() else 0)
                 if k>naj[0]: naj=(k,c)
         s.ciag=[kan[j] for j in naj[1]]
         for o in s.ob: o['trasa']=any(odl(p,o['p'])<PR for p in s.ciag)
