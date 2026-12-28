@@ -101,7 +101,7 @@ def runa(n,bok,tlo,korona=False,znana=True):
     return _run[k]
 def uchwyt(w): return U.GetAncestor(w.winfo_id(),2)
 def ukryj_na_zrzucie(w):
-    if not os.environ.get('POMOCNIK_TEST'): U.SetWindowDisplayAffinity(uchwyt(w),0x11)   # nasze okna nie wchodza na zrzut gry
+    if not os.environ.get('POEMOCNIK_TEST'): U.SetWindowDisplayAffinity(uchwyt(w),0x11)   # nasze okna nie wchodza na zrzut gry
 def ciemna_belka(w):
     h=uchwyt(w);D=ctypes.windll.dwmapi
     for a,v in((20,1),(35,rgb(PAS)[0]|rgb(PAS)[1]<<8|rgb(PAS)[2]<<16)): x=ctypes.c_int(v);D.DwmSetWindowAttribute(h,a,ctypes.byref(x),4)

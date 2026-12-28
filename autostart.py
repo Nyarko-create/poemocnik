@@ -1,7 +1,8 @@
 """Skrot w folderze Autostart. Python ze Sklepu Microsoft zapisuje w AppData do wlasnej kopii,
 dlatego skrot tworzy Eksplorator Windows, a nie ten program."""
 import os,time
-NAZWA='PoE2 Pomocnik.lnk';K=os.path.dirname(os.path.abspath(__file__))
+NAZWA='Poemocnik.lnk'
+K=os.path.dirname(os.path.abspath(__file__))
 def folder(): return os.path.join(os.environ['APPDATA'],r'Microsoft\Windows\Start Menu\Programs\Startup')
 def jest(f=None): return os.path.exists(os.path.join(f or folder(),NAZWA))
 def ustaw(wl,f=None):

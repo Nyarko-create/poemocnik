@@ -1,4 +1,4 @@
-"""PoE2 Pomocnik: ekspedycje i ceny. Jedno nacisniecie klawisza = jeden odczyt ekranu albo schowka.
+"""Poemocnik: ekspedycje i ceny. Jedno nacisniecie klawisza = jeden odczyt ekranu albo schowka.
 Program niczego nie klika i nie wysyla do gry, nie czyta jej pamieci ani plikow."""
 import sys,os,re,ctypes,threading,queue,time,json,webbrowser,traceback
 os.chdir(os.path.dirname(os.path.abspath(__file__)))
@@ -14,7 +14,7 @@ from ui import *
 from nagrody import nagrody
 from ceny import ceny
 from przedmiot import wycen,_pyt
-UST=os.environ.get('POMOCNIK_UST','dane/ustawienia.json')
+UST=os.environ.get('POEMOCNIK_UST','dane/ustawienia.json')
 DOM=dict(duza=False,ile_duza=15,poziom=65,zasieg=0,wybuch=0,geo='1040x760+120+80',tier=10,ile=5,boss=True,wierzch=False,krycie=100,krycie_okienek=96,postac='ogolna',klawisze=dict(widok='F9',cena='F10',nowa='F8',skan='F7'),tekst=1.0,akcent='Fiolet',ruch=True,poz=[24,150],historia=[])
 OPISY=dict(widok=('Dodaj widok ekspedycji','\ue722'),cena=('Pokaż cenę przedmiotu','\ue8ec'),nowa=('Zacznij nową ekspedycję','\ue72c'),skan=('Policz otwartą skrytkę','\ue719'))
 PROFILE=dict(ogolna=waystone.OGOLNY,lich=waystone.PROFIL)
@@ -67,7 +67,7 @@ def nowa_kopia(czekaj=.5):
     time.sleep(.03);_nr[0]=nr();return schowek()
 class Okno(tk.Tk):
     def __init__(s):
-        super().__init__();s.withdraw();s.title('PoE2 Pomocnik');s.configure(bg=TLO);s.u=wczytaj();[h.update(szuka=False) for h in s.u['historia']];s.ost=None;s.minsize(860,560);s.geometry(s.na_ekran(s.u['geo']));start(s);s.styl()
+        super().__init__();s.withdraw();s.title('Poemocnik');s.configure(bg=TLO);s.u=wczytaj();[h.update(szuka=False) for h in s.u['historia']];s.ost=None;s.minsize(860,560);s.geometry(s.na_ekran(s.u['geo']));start(s);s.styl()
         s.l=lupy.Lupy();s.zbiera=False;s.wagi();s.q=queue.Queue();s.zad=queue.Queue();s.m=M.Mapa();s.c=None;s.wybor={};s.im=None;s.kam=[];s.stan='';s.dym=None;s.wynik=None;s.rodzaj=None;s.sek=None;s.lapie=None;s.watek=0;s.zajete=[];s.nowsza=None
         s.parametry();s.buduj('eksp')
         s.protocol('WM_DELETE_WINDOW',s.koniec);s.bind('<Key>',s.nowy_klawisz)
@@ -327,7 +327,7 @@ class Okno(tk.Tk):
             f=tk.Frame(K.w,bg=KARTA);f.pack(anchor='w',pady=(px(6),0));b.foto=[]
             for m in r['miniatury']: m=m.copy();m.thumbnail((px(36),px(72)));b.foto.append(ImageTk.PhotoImage(m));tk.Label(f,image=b.foto[-1],bg=KARTA,bd=0).pack(side='left',padx=(0,px(5)))
     def sprawdz_wersje(s):
-        if not os.environ.get('POMOCNIK_TEST'): threading.Thread(target=lambda:s.q.put(('wersja',aktualizacja.sprawdz())),daemon=True).start()
+        if not os.environ.get('POEMOCNIK_TEST'): threading.Thread(target=lambda:s.q.put(('wersja',aktualizacja.sprawdz())),daemon=True).start()
     def aktualizuj(s):
         """tylko po kliknieciu: pobiera, sprawdza sume kontrolna, podmienia pliki i uruchamia program ponownie"""
         def r():

@@ -1,4 +1,4 @@
-# Zasady, według których działa PoE2 Pomocnik
+# Zasady, według których działa Poemocnik
 
 Spisane z kodu 2026-12-28. Zmieniasz wagę w kodzie, zmień też tutaj.
 **(szacunek)** oznacza liczbę dobraną na oko, a nie zmierzoną w grze.

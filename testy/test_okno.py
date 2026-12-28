@@ -1,9 +1,9 @@
 """Okno poza ekranem, na zapisanych zrzutach: python testy/test_okno.py"""
 import sys,os,ctypes,importlib.util,importlib.machinery;sys.path[:0]=['.'];sys.stdout.reconfigure(encoding='utf8')
-os.environ['POMOCNIK_TEST']='1';os.environ.setdefault('POMOCNIK_LUPY','testy/_lupy.json');os.environ['POMOCNIK_UST']='testy/_ust.json'
+os.environ['POEMOCNIK_TEST']='1';os.environ.setdefault('POEMOCNIK_LUPY','testy/_lupy.json');os.environ['POEMOCNIK_UST']='testy/_ust.json'
 if os.path.exists('testy/_ust.json'): os.remove('testy/_ust.json')
 from PIL import Image,ImageGrab;import win32gui,win32ui
-l=importlib.machinery.SourceFileLoader('pom','pomocnik.pyw');sp=importlib.util.spec_from_loader('pom',l);P=importlib.util.module_from_spec(sp);l.exec_module(P)
+l=importlib.machinery.SourceFileLoader('pom','poemocnik.pyw');sp=importlib.util.spec_from_loader('pom',l);P=importlib.util.module_from_spec(sp);l.exec_module(P)
 P.DOM['geo']='1040x760+-6000+0';P.Okno.klawisze=lambda s:None;P.Okno.ekran=lambda s:(-4000,0,2000)
 P.rynek.oferty=lambda q,c:dict(cena=19,ceny=[19,19,20,22,25],ile=937,nr=0,link='x')
 P.Okno.zachowaj=lambda s,i,*a:None

@@ -1,5 +1,5 @@
 """Licznik lupow: dodawanie, zapis, wagi i wyglad sekcji"""
-import os,random;os.environ['POMOCNIK_LUPY']='testy/_lupy2.json'
+import os,random;os.environ['POEMOCNIK_LUPY']='testy/_lupy2.json'
 if os.path.exists('testy/_lupy2.json'): os.remove('testy/_lupy2.json')
 src=open('testy/test_okno.py',encoding='utf8').read().replace('testy/_ust.json','testy/_ust5.json').split("F=['")[0];exec(src)
 import lupy as Lu

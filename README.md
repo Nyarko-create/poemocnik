@@ -1,4 +1,6 @@
-# PoE2 Pomocnik
+# Poemocnik
+
+Pomocnik do Path of Exile 2: ekspedycje, ceny, skrytka i ocena map.
 
 Liczy wszystko na tym komputerze, bez AI i bez tokenów. Uruchom: `Start.bat`.
 

@@ -18,7 +18,7 @@ UZYTKOWNIKA={'dane/ustawienia.json':b'moje','dane/lupy.json':b'lupy','dane/ceny.
 _nr=[0]
 def apka(w='1.9'):
     _nr[0]+=1;f=os.path.join(TMP,f'apka {_nr[0]} & x');A.APLIKACJA=f
-    for n,t in {**UZYTKOWNIKA,'wersja.txt':w.encode(),'pomocnik.pyw':b'stare','mapa.py':b'stara mapa'}.items(): pisz(f,n,t)
+    for n,t in {**UZYTKOWNIKA,'wersja.txt':w.encode(),'poemocnik.pyw':b'stare','mapa.py':b'stara mapa'}.items(): pisz(f,n,t)
     return f
 def paczka(pliki,link=None):
     b=io.BytesIO()
@@ -39,7 +39,7 @@ def odmowa(f,*a):
 
 # wersje i odpowiedzi serwera
 f=apka('1.9')
-wydaj('v1.10');i=A.sprawdz();assert i and i['wersja']=='1.10' and i['opis']=='Opis' and i['rozmiar']==1 and H.agent=='poe2-pomocnik',i
+wydaj('v1.10');i=A.sprawdz();assert i and i['wersja']=='1.10' and i['opis']=='Opis' and i['rozmiar']==1 and H.agent=='poemocnik',i
 for tag in ('v1.9','v1.9.0','v1.8','v0.99','byle-co'): wydaj(tag);assert A.sprawdz() is None,tag
 wydaj('v2',draft=True);assert A.sprawdz() is None
 wydaj('v2',prerelease=True);assert A.sprawdz() is None
@@ -66,10 +66,10 @@ pisz(TMP,'z.zip',paczka({'mapa.py':b'nowa','l.py':b'cel'},link='l.py'));f=apka()
 pisz(TMP,'z.zip',b'to nie zip');odmowa(A.zainstaluj,os.path.join(TMP,'z.zip'));assert drzewo(f)==przed
 
 # udana aktualizacja przez cala droge
-NOWE={'pomocnik.pyw':b'nowe','mapa.py':b'nowa mapa','wersja.txt':b'2','dane/runy/nowa.webp':b'obraz','nowy/modul.py':b'm'}
+NOWE={'poemocnik.pyw':b'nowe','mapa.py':b'nowa mapa','wersja.txt':b'2','dane/runy/nowa.webp':b'obraz','nowy/modul.py':b'm'}
 f=apka();wydaj('v2',paczka(NOWE));p=A.pobierz(A.sprawdz());A.zainstaluj(p)
 assert drzewo(f)=={**UZYTKOWNIKA,**NOWE} and not os.path.exists(p) and A.sprawdz() is None
-k=os.path.join(f,A.KOPIA);assert open(os.path.join(k,'mapa.py'),'rb').read()==b'stara mapa' and sorted(os.listdir(k))==['mapa.py','pomocnik.pyw','wersja.txt']
+k=os.path.join(f,A.KOPIA);assert open(os.path.join(k,'mapa.py'),'rb').read()==b'stara mapa' and sorted(os.listdir(k))==['mapa.py','poemocnik.pyw','wersja.txt']
 
 # blad w srodku: wraca wszystko, takze nowe pliki i foldery znikaja
 pisz(TMP,'z.zip',paczka(NOWE));prawdziwy=os.replace

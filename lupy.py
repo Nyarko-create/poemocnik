@@ -1,7 +1,7 @@
 """Licznik lupow z ekspedycji i wagi skrzyn liczone z wlasnych danych gracza."""
 import json,os,re,time
 import numpy as np
-PLIK=os.environ.get('POMOCNIK_LUPY') or os.path.join(os.path.dirname(os.path.abspath(__file__)),'dane','lupy.json')
+PLIK=os.environ.get('POEMOCNIK_LUPY') or os.path.join(os.path.dirname(os.path.abspath(__file__)),'dane','lupy.json')
 WZOR=(1.5,14.,30.)   # skrzynia, zlota, boss w Ex: zalozenia, od ktorych zaczynamy
 OD=10                # tyle zapisanych ekspedycji trzeba, zeby plan uzyl danych gracza
 SILA=10              # zalozenia waza tyle, co 10 ekspedycji

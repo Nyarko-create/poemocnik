@@ -2,8 +2,8 @@
 sprawdz() i pobierz() ida do sieci, wiec wolac je poza watkiem tkintera."""
 import os,re,json,hashlib,shutil,tempfile,zipfile,subprocess,urllib.request
 # adresy i folder mozna podmienic tylko z kodu (testy), nigdy zmienna srodowiskowa ani plikiem
-API='https://api.github.com/repos/Nyarko-create/poe2-pomocnik/releases/latest'
-POBIERANIE='https://github.com/Nyarko-create/poe2-pomocnik/releases/download/'
+API='https://api.github.com/repos/Nyarko-create/poemocnik/releases/latest'
+POBIERANIE='https://github.com/Nyarko-create/poemocnik/releases/download/'
 APLIKACJA=os.path.dirname(os.path.abspath(__file__))
 PACZKA='aplikacja.zip';KOPIA='kopia_przed';LIMIT=30*1024*1024;LIMIT_PO=150*1024*1024
 ROZSZERZENIA=('.py','.pyw','.md','.txt','.bat','.json','.npz','.npy','.png','.webp')
@@ -26,7 +26,7 @@ def _numer(w):
 def _adres_ok(url,prefiks):
     return url.startswith(prefiks) and re.fullmatch(r'[A-Za-z0-9._-]+/'+re.escape(PACZKA),url[len(prefiks):]) is not None and '..' not in url
 def _otworz(url,czas):
-    return urllib.request.urlopen(urllib.request.Request(url,headers={'User-Agent':'poe2-pomocnik'}),timeout=czas)
+    return urllib.request.urlopen(urllib.request.Request(url,headers={'User-Agent':'poemocnik'}),timeout=czas)
 def sprawdz(api=None,prefiks=None,folder=None,czas=6):
     """dict(wersja,opis,rozmiar,url,sha256) gdy jest nowsze wydanie, inaczej None (takze przy kazdym bledzie)"""
     try:
@@ -45,7 +45,7 @@ def git_kopia(folder=None):
 def pobierz(info,prefiks=None,czas=30):
     """sciezka do sprawdzonego zipa w folderze tymczasowym"""
     if not _adres_ok(info['url'],prefiks or POBIERANIE): raise BladAktualizacji('Zły adres paczki, nic nie pobrano.')
-    t=tempfile.mkdtemp(prefix='pomocnik-akt-');p=os.path.join(t,PACZKA)
+    t=tempfile.mkdtemp(prefix='poemocnik-akt-');p=os.path.join(t,PACZKA)
     try:
         h=hashlib.sha256();n=0
         with _otworz(info['url'],czas) as r,open(p,'wb') as f:
@@ -89,7 +89,7 @@ def zainstaluj(zip,folder=None):
     folder=os.path.abspath(folder or APLIKACJA)
     if git_kopia(folder): raise BladAktualizacji('To kopia z gita. Zaktualizuj ją poleceniem git pull.')
     try:
-        with tempfile.TemporaryDirectory(prefix='pomocnik-etap-') as etap:
+        with tempfile.TemporaryDirectory(prefix='poemocnik-etap-') as etap:
             with zipfile.ZipFile(zip) as z:
                 nazwy=[]
                 for i in pliki_paczki(z):
@@ -102,7 +102,7 @@ def zainstaluj(zip,folder=None):
     except BladAktualizacji: raise
     except Exception as e: raise BladAktualizacji('Nie udało się zainstalować aktualizacji, zostaje poprzednia wersja.') from e
     t=os.path.dirname(os.path.abspath(zip))
-    if os.path.basename(t).startswith('pomocnik-akt-'): shutil.rmtree(t,ignore_errors=True)
+    if os.path.basename(t).startswith('poemocnik-akt-'): shutil.rmtree(t,ignore_errors=True)
 def _podmien(etap,folder,nazwy):
     kopia=os.path.join(folder,KOPIA)
     if os.path.exists(kopia): shutil.rmtree(kopia)

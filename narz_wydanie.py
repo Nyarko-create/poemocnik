@@ -24,5 +24,5 @@ def buduj(w):
     if zmienione: print('UWAGA, niezacommitowane zmiany są w paczce:',', '.join(zmienione))
     print(f'{p}\nplików: {len(pliki)}, rozmiar: {os.path.getsize(p)} B\nsha256: {hashlib.sha256(open(p,"rb").read()).hexdigest()}')
     print('\nNajpierw commit i push (razem z wersja.txt), potem:')
-    print(f'gh release create v{w} wydanie/{A.PACZKA} --repo Nyarko-create/poe2-pomocnik --title "v{w}" --notes "Opis zmian"')
+    print(f'gh release create v{w} wydanie/{A.PACZKA} --repo Nyarko-create/poemocnik --title "v{w}" --notes "Opis zmian"')
 if __name__=='__main__': buduj(sys.argv[1] if len(sys.argv)==2 else '')

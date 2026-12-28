@@ -4,7 +4,7 @@ import json,os,re,math,time,threading,urllib.request,urllib.parse,urllib.error
 from ceny import LIGA
 from przedmiot import czytaj,link,KLASY
 STATY=os.path.join(os.path.dirname(os.path.abspath(__file__)),'dane','staty.json')
-A='https://www.pathofexile.com/api/trade2/';UA={'User-Agent':'poe2-pomocnik/1.0','Content-Type':'application/json'}
+A='https://www.pathofexile.com/api/trade2/';UA={'User-Agent':'poemocnik/1.0','Content-Type':'application/json'}
 WAL={'alch':'Orb of Alchemy','vaal':'Vaal Orb','regal':'Regal Orb','annul':'Orb of Annulment','chance':'Orb of Chance','aug':'Orb of Augmentation','transmute':'Orb of Transmutation','mirror':'Mirror of Kalandra','greater-exalted-orb':'Greater Exalted Orb','perfect-exalted-orb':'Perfect Exalted Orb','greater-chaos-orb':'Greater Chaos Orb','perfect-chaos-orb':'Perfect Chaos Orb','gcp':"Gemcutter's Prism",'artificers':"Artificer's Orb"}
 class Limit(Exception): pass
 _czasy=[];_stop=[0.];_pam={};_l=threading.Lock()

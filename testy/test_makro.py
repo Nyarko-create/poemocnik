@@ -1,6 +1,6 @@
 """Numer schowka udawany, prawdziwego schowka test nie rusza"""
 import sys,ctypes,importlib.util,importlib.machinery,threading,time;sys.path[:0]=['.']
-l=importlib.machinery.SourceFileLoader('pom','pomocnik.pyw');sp=importlib.util.spec_from_loader('pom',l);P=importlib.util.module_from_spec(sp);l.exec_module(P)
+l=importlib.machinery.SourceFileLoader('pom','poemocnik.pyw');sp=importlib.util.spec_from_loader('pom',l);P=importlib.util.module_from_spec(sp);l.exec_module(P)
 st=dict(n=5,t='stary')
 class U: GetClipboardSequenceNumber=staticmethod(lambda:st['n'])
 class W: user32=U
