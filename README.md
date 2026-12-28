@@ -17,7 +17,8 @@ Po F9 i F10 wynik pojawia się w małym okienku nad grą. Zostaje, dopóki go ni
 - **Ustawienia:** widoczność okna i okienek, zawsze na wierzchu, klawisze, wielkość tekstu, kolor, animacje, start z Windowsem.
 
 ## Obsługa ekspedycji
-- Ustaw **Tier** i liczbę **ładunków**.
+- Wybierz **Zwykła** albo **Duża** (15 ładunków).
+- Ustaw **Tier** i liczbę **ładunków**, a w dużej poziom obszaru i premie do zasięgu.
 - Kliknięcie w inną nagrodę na liście wybiera ją i przelicza plan.
 - Na mapce lewy klik dodaje skrzynię albo wyłącza i włącza znak, a prawy klik dodaje bossa.
 - Waystone.y i rzadkie przedmioty program porównuje z ofertami na oficjalnym rynku. To ceny wystawienia, a nie sprzedaży.

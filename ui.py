@@ -74,9 +74,9 @@ class Suwak(tk.Canvas):
         z=4;w,h=s.W*z,s.H*z;t=(s.v-s.od)/(s.do-s.od);r=h*.32;x=r+t*(w-2*r);g=h*.10;im=Image.new('RGB',(w,h),s['bg']);d=ImageDraw.Draw(im);d.rounded_rectangle((0,h/2-g,w,h/2+g),g,fill=LINIA);d.rounded_rectangle((0,h/2-g,x,h/2+g),g,fill=St.akcent);d.ellipse((x-r,h/2-r,x+r,h/2+r),fill='#ffffff');s.im=ImageTk.PhotoImage(im.resize((s.W,s.H),Image.LANCZOS));s.itemconfig(s.i,image=s.im)
     def _r(s,e): r=s.H*.32;s.v=round(s.od+min(1,max(0,(e.x-r)/(s.W-2*r)))*(s.do-s.od));s._mal();s.cmd(s.v)
 class Licznik(tk.Frame):
-    def __init__(s,p,t,v,od,do,cmd):
-        super().__init__(p,bg=p['bg']);s.v,s.od,s.do,s.cmd=v,od,do,cmd;tekst(s,t,12,kol=SZARY).pack(side='left',padx=(0,px(8)));Guzik(s,ikon='\ue738',cmd=lambda:s.zm(-1),n=9,wys=28).pack(side='left');s.l=tekst(s,str(v),15,True,width=3);s.l.pack(side='left');Guzik(s,ikon='\ue710',cmd=lambda:s.zm(1),n=9,wys=28).pack(side='left')
-    def zm(s,d): s.v=min(s.do,max(s.od,s.v+d));s.l.config(text=str(s.v));s.cmd(s.v)
+    def __init__(s,p,t,v,od,do,cmd,krok=1,kon=''):
+        super().__init__(p,bg=p['bg']);s.v,s.od,s.do,s.cmd,s.krok,s.kon=v,od,do,cmd,krok,kon;tekst(s,t,12,kol=SZARY).pack(side='left',padx=(0,px(8)));Guzik(s,ikon='\ue738',cmd=lambda:s.zm(-1),n=9,wys=28).pack(side='left');s.l=tekst(s,f'{v}{kon}',15,True,width=4 if kon else 3);s.l.pack(side='left');Guzik(s,ikon='\ue710',cmd=lambda:s.zm(1),n=9,wys=28).pack(side='left')
+    def zm(s,d): s.v=min(s.do,max(s.od,s.v+d*s.krok));s.l.config(text=f'{s.v}{s.kon}');s.cmd(s.v)
 class Wybor(tk.Frame):
     """segmenty: jeden z kilku"""
     def __init__(s,p,op,v,cmd):

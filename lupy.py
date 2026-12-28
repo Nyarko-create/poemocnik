@@ -25,9 +25,9 @@ class Lupy:
             for r in e['rzeczy']:
                 if r.get('nr')==nr: r['cena']=cena
         s.zapisz()
-    def z_planu(s,ob):
+    def z_planu(s,ob,duza=False):
         """ile skrzyn i jakie nagrody byly na trasie"""
-        t=[o for o in ob if o.get('trasa')];s.teraz.update(skrzynie=sum(o['typ']=='skrzynia' and not o.get('zloto') for o in t),zlote=sum(o['typ']=='skrzynia' and bool(o.get('zloto')) for o in t),boss=int(any(o['typ']=='boss' for o in t)),
+        t=[o for o in ob if o.get('trasa')];s.teraz.update(duza=bool(duza),skrzynie=sum(o['typ']=='skrzynia' and not o.get('zloto') for o in t),zlote=sum(o['typ']=='skrzynia' and bool(o.get('zloto')) for o in t),boss=int(any(o['typ']=='boss' for o in t)),
             nagrody=[o['nag'][o['j']]['nazwa'] for o in t if o['typ']=='kamien' and o.get('nag')]);s.zapisz()
     def zakoncz(s): s.lista.append({**s.teraz,'czas':time.time()});s.teraz=nowa();s.zapisz()
     @staticmethod
@@ -38,7 +38,7 @@ class Lupy:
         n={baza(x) for x in e['nagrody']};return sum((r['cena'] or 0)*r['ile'] for r in e['rzeczy'] if r['nazwa'] not in n)
     def wagi(s):
         """srednia wartosc skrzyni, zlotej i bossa: zalozenia poprawiane kazda zapisana ekspedycja"""
-        w=np.array(WZOR);e=[x for x in s.lista if x['skrzynie'] or x['zlote'] or x['boss']]
+        w=np.array(WZOR);e=[x for x in s.lista if not x.get('duza') and (x['skrzynie'] or x['zlote'] or x['boss'])]
         if len(e)<OD: return tuple(w)   # jeden szczesliwy Divine nie moze zmienic planu
         X=np.array([[x['skrzynie'],x['zlote'],x['boss']] for x in e],float);y=np.array([s.reszta(x) for x in e]);t=np.array([10.,1.,1.])
         K=np.diag(SILA*t**2);w=np.linalg.solve(X.T@X+K,X.T@y+K@w);return tuple(float(max(0,v)) for v in w)

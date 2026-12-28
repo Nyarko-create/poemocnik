@@ -76,7 +76,7 @@ def dopasuj(A,B,k=3):
     return o
 
 class Mapa:
-    def __init__(s): s.ob=[];s.tlo=[];s.sc=[];s.srodek=np.zeros(2);s.nr=0;s.stara=None;s.wrocil=False
+    def __init__(s): s.ob=[];s.tlo=[];s.sc=[];s.srodek=np.zeros(2);s.nr=0;s.pr=PR;s.stara=None;s.wrocil=False
     def _dodaj(s,typ,p,**k):
         prog={'skrzynia':4.5,'kamien':6,'boss':6,'deto':8}[typ]
         for o in s.ob:
@@ -84,13 +84,16 @@ class Mapa:
                 if k.get('runy') and not o.get('runy') : o.update(k)
                 return o
         o=dict(typ=typ,p=np.array(p,float),**k);s.ob.append(o);return o
-    def widok(s,im,pan=None):
+    def widok(s,im,pan=None,trzymaj=False):
         """dodaje jeden zrzut; zwraca True, gdy udalo sie go dokleic do poprzednich"""
         n=S.norm(im).convert('RGB');sc=sciany(n);ik=minimapa(n);pan=S.panele(im) if pan is None else pan;sk=skrzynie(n);dok=True;s.wrocil=False
         if s.ob:
             # decyduja tylko sciany z minimapy: ikony i kamienie w roznych ekspedycjach czesto wygladaja tak samo
             naj=lambda w:max(((w_,c0+[dx,dy]) for q,c0 in w for w_,dx,dy in dopasuj(q,sc,1)),key=lambda q:q[0],default=(0,None))
-            wz=naj(s.sc[-6:]);s.pewnosc=wz[0]
+            wz=naj(s.sc[-6:])
+            if wz[0]<=1.05 and len(s.sc)>6: wz=max(wz,naj(s.sc[:-6]),key=lambda q:q[0])   # powrot do wczesniejszej czesci duzej ekspedycji
+            s.pewnosc=wz[0]
+            if wz[0]<=1.05 and trzymaj: return False   # duza ekspedycja: nie kasuj, popros o blizszy widok
             if wz[0]<=1.05:
                 dok=False;st=s.stara;ob=(s.ob,s.tlo,s.sc,s.nr);wz=naj(st[2][-6:]) if st else (0,None)
                 if wz[0]>1.05: s.ob,s.tlo,s.sc,s.nr=st;s.stara=ob;s.wrocil=True   # gracz wrocil do poprzedniej czesci
@@ -107,20 +110,22 @@ class Mapa:
             if any(abs(x-q['x'])<30*len(q['runy']) and abs(y-q['y'])<20 for q in pan): continue
             s._dodaj('skrzynia',c+na_plask(x,y+dy),zloto=zl)
         s.tlo.append((n,c.copy()));s.sc.append((sc,c.copy()));return dok
-    def plan(s,wartosc,ile=5,zasieg=ZASIEG,boss=True):
+    def plan(s,wartosc,ile=5,zasieg=ZASIEG,boss=True,pr=PR,zlota=None):
         """wartosc(kamien)->(Ex,grozny). Ciag od detonatora; kamien z grozna korona raczej pozniej."""
-        det=next((o for o in s.ob if o['typ']=='deto'),None);s.ciag=[]
+        s.pr=pr;det=next((o for o in s.ob if o['typ']=='deto'),None);s.ciag=[]
         if det is None: return []
         cel=[]
         for o in s.ob:
             if o['typ']=='deto' or o.get('poza'): continue
             if o['typ']=='kamien': w,gr=wartosc(o)
             elif o['typ']=='boss': w,gr=(EX['boss'] if boss else -30),False
-            else: w,gr=EX['zlota' if o.get('zloto') else 'skrzynia'],False
+            else: w,gr=((zlota or EX['zlota']) if o.get('zloto') else EX['skrzynia']),False
             cel.append((o['p'],w,gr,o['typ']))
         P=[c[0] for c in cel if c[1]>0];kan=list(P)
-        kan+=[(a+b)/2 for a,b in itertools.combinations(P,2) if odl(a,b)<2*PR*.88]
-        kan+=[(a+b+c)/3 for a,b,c in itertools.combinations(P,3) if max(odl(a,b),odl(b,c),odl(a,c))<2*PR*.88]
+        # srodek dwoch i trzech bliskich celow; liczone na tablicach, bo duza ekspedycja ma ich dziesiatki
+        A=np.array(P).reshape(-1,2);bl=np.hypot(A[:,None,0]-A[None,:,0],(A[:,None,1]-A[None,:,1])*1.12)<2*pr*.88
+        for a in range(len(P)):
+            q=[b for b in range(a+1,len(P)) if bl[a,b]];kan+=[(P[a]+P[b])/2 for b in q]+[(P[a]+P[b]+P[c])/3 for b,c in itertools.combinations(q[:14],2) if bl[b,c]]
         # przesuniecia wokol pojedynczych celow, zeby ominac niechciany kamien albo skrocic skok
         kan+=[p+[8*np.cos(t),7*np.sin(t)] for p in P for t in np.arange(0,6.28,.785)]
         # punkty posrednie: skok do dalekiego celu przez puste miejsce
@@ -134,41 +139,43 @@ class Mapa:
         waz=[];D=[c[0] for c in cel if c[1]>=2.5]
         for x,y in [(det['p'],p) for p in D]+list(itertools.combinations(D,2)):
             k=int(np.ceil(odl(x,y)/(zasieg*.98)));waz+=[x+(y-x)*i/k for i in range(1,k)] if 1<k<6 else []
-        if len(kan)>420: kan=kan[:len(P)]+kan[len(P)::len(kan)//400+1]
+        lim=420 if ile<8 else 900
+        if len(kan)>lim: kan=kan[:len(P)]+[kan[i] for i in np.linspace(len(P),len(kan)-1,max(0,lim-len(P))).astype(int)]
         kan=waz+kan
         kan=np.array(kan);T=np.array([c[0] for c in cel]);W=np.array([c[1] for c in cel],float);gr=np.array([c[2] for c in cel]);kam=np.array([c[3]=='kamien' for c in cel])
         d=np.hypot(kan[:,None,0]-T[None,:,0],(kan[:,None,1]-T[None,:,1])*1.12)
-        zas=(d<PR*.88);zas[:,W<0]=(d<PR*1.12)[:,W<0]   # chciane z zapasem, niechciane z marginesem
+        zas=(d<pr*.88);zas[:,W<0]=(d<pr*1.12)[:,W<0]   # chciane z zapasem, niechciane z marginesem
         kk=np.hypot(kan[:,None,0]-kan[None,:,0],(kan[:,None,1]-kan[None,:,1])*1.12);kd=np.array([odl(k,det['p']) for k in kan])
-        st=[(0.,(),np.zeros(len(cel),bool),0.)];naj=(0,())
         # obietnica: cenny cel, do ktorego starczy jeszcze ladunkow; tylko do wyboru sciezek wartych dalszego liczenia
-        cen=np.nonzero(W>=2.5)[0];hop=np.ceil(np.maximum(d[:,cen]-PR*.88,0)/zasieg)
-        def obiet(j,z,zost): return (W[cen]*((hop[j]<=zost)&~z[cen])*.9**hop[j]).max(initial=0)
+        cen=np.nonzero(W>=2.5)[0];hop=np.ceil(np.maximum(d[:,cen]-pr*.88,0)/zasieg);ob=W[cen]*.9**hop;dal=.05*np.minimum(kk,1e3)/10;sas=[np.nonzero(r<=zasieg)[0] for r in kk];zf=zas.astype(np.float32);Wf=W.astype(np.float32);kam_=(zas&kam).any(1);sze=500 if ile<8 else 900
+        st=[(0.,(),np.zeros(len(cel),bool))];naj=(0,())
         for i in range(ile):
-            nowe=[]
-            for w,c,z,dl in st:
-                dd=kd if not c else kk[c[-1]]
-                for j in np.nonzero(dd<=zasieg)[0]:
-                    n=zas[j]&~z
-                    if not n.any() and (i==ile-1 or dd[j]<zasieg*.5): continue
-                    q=w+W[n].sum()-(.4 if not n.any() else 0)-.05*dd[j]/10-(.5*(ile-1-i) if (gr&n).any() else 0);nowe.append((q,c+(j,),z|n,dl+dd[j]))
+            zost=ile-1-i;nowe=[]
+            for w,c,z in st:
+                if c: J=sas[c[-1]];dd=kk[c[-1]][J]
+                else: J=np.nonzero(kd<=zasieg)[0];dd=kd[J]
+                if not len(J): continue
+                nz=(~z).astype(np.float32);zy=zf[J]@(Wf*nz);cos=zf[J]@nz>.5;groz=zf[J]@(gr*nz).astype(np.float32)>.5
+                q=w+zy-.4*~cos-.005*dd-.5*zost*groz;ok=cos|((zost>0)&(dd>=zasieg*.5));J,q=J[ok],q[ok]
+                if not len(J): continue
+                r=q+(np.where(hop[J]<=zost,ob[J],0)*nz[cen]).max(1,initial=0) if zost and len(cen) else q
+                for k in (np.argpartition(-r,40)[:40] if len(r)>40 else range(len(r))): nowe.append((r[k],q[k],c,J[k],z))
             if not nowe: break
             nowe.sort(key=lambda q:-q[0]);u={}
-            if i<ile-1 and len(cen): nowe=sorted(nowe[:6000],key=lambda q:-q[0]-obiet(q[1][-1],q[2],ile-1-i))
-            for q in nowe:
-                kl=(q[1][-1],q[2].tobytes())
-                if kl not in u: u[kl]=q
-                if len(u)>=500: break
+            for r,q,c,j,z in nowe:
+                m=z|zas[j];kl=(int(j),m.tobytes())
+                if kl not in u: u[kl]=(float(q),c+(int(j),),m)
+                if len(u)>=sze: break
             st=list(u.values())
-            for w,c,z,dl in st:
-                k=w-(.5 if (zas[c[-1]]&kam).any() else 0)
-                if k>naj[0]: naj=(k,c)
+            for w,c,z in st:
+                k=w-(.5 if kam_[c[-1]] else 0)
+                if k>naj[0]+1e-6: naj=(k,c)
         s.ciag=[kan[j] for j in naj[1]]
-        for o in s.ob: o['trasa']=any(odl(p,o['p'])<PR for p in s.ciag)
+        for o in s.ob: o['trasa']=any(odl(p,o['p'])<pr for p in s.ciag)
         return s.ciag
     def kopia(s):
         """migawka do rysowania w innym watku"""
-        m=Mapa();m.ob=[dict(o) for o in s.ob];m.ciag=list(getattr(s,'ciag',[]));m.tlo=list(s.tlo);return m
+        m=Mapa();m.ob=[dict(o) for o in s.ob];m.ciag=list(getattr(s,'ciag',[]));m.tlo=list(s.tlo);m.pr=s.pr;return m
     def rysuj(s,mw=1300,mh=900,skala=11.,zn=1.):
         pk=[o['p'] for o in s.ob]+list(getattr(s,'ciag',[]))
         if not pk: return None
@@ -182,7 +189,7 @@ class Mapa:
             z=q.transform((w,h),Image.PERSPECTIVE,M.ravel()[:8],Image.BILINEAR);im.paste(Image.eval(z.convert('RGB'),lambda v:int(v*.72)),(0,0),z.getchannel('A'))
         d=ImageDraw.Draw(im,'RGBA');f=lambda n:ImageFont.truetype('seguisb.ttf',max(9,round(n*zn)));X=lambda p:((p[0]-l)*skala,(p[1]-g)*skala)
         t=lambda q,x,k='white',n=17,an='mm':d.text(q,x,fill=k,font=f(n),anchor=an,stroke_width=max(2,round(3*zn)),stroke_fill='black')
-        ci=getattr(s,'ciag',[]);rx,ry=PR*skala,PR/1.12*skala;det=next((o for o in s.ob if o['typ']=='deto'),None)
+        ci=getattr(s,'ciag',[]);rx,ry=s.pr*skala,s.pr/1.12*skala;det=next((o for o in s.ob if o['typ']=='deto'),None)
         for p in ci: q=X(p);d.ellipse((q[0]-rx,q[1]-ry,q[0]+rx,q[1]+ry),fill=(255,90,40,55),outline=(255,130,60),width=3)
         if ci and det is not None:
             L=[X(det['p'])]+[X(p) for p in ci];d.line(L,fill=(255,205,0),width=max(3,round(5*zn)))

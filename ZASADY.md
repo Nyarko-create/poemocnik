@@ -61,3 +61,12 @@ Czerwone flagi (potwory) mogą dać Logbook za ok. 22 Ex, ale szansy nikt nie po
 - Nagrody z kamieni nie liczą się do wartości skrzyń.
 - Od 10 zapisanych ekspedycji wartość zwykłej i złotej skrzyni w planie pochodzi z łupów gracza. Założenia z punktu 4 ważą wtedy tyle, co 10 ekspedycji, więc z czasem tracą znaczenie.
 - Wartość bossa w planie zostaje 30 Ex.
+
+## 8. Duża ekspedycja (przełącznik „Duża”)
+- 15 ładunków, można zmienić od 1 do 40. Zwykła i duża pamiętają swoją liczbę osobno.
+- Zamiast Tier podaje się poziom obszaru. Od niego zależą możliwe nagrody.
+- Zasięg i wybuch: premie procentowe z modyfikatorów obszaru, liczone od 42 i 12,6.
+- Złota skrzynia: 60 Ex (szacunek). Poradniki piszą o dużej szansie na Divine, ale bez liczby.
+- Widok, którego nie da się dokleić, jest pomijany, a mapka zostaje. Nową zaczyna się klawiszem F8 albo zmianą trybu.
+- Nowy widok jest porównywany ze wszystkimi wcześniejszymi, nie tylko z ostatnimi.
+- Łupy z dużych nie zmieniają wartości skrzyń w zwykłych.

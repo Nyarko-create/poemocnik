@@ -15,7 +15,8 @@ from nagrody import nagrody
 from ceny import ceny
 from przedmiot import wycen
 UST=os.environ.get('POMOCNIK_UST','dane/ustawienia.json')
-DOM=dict(geo='1040x760+120+80',tier=10,ile=5,boss=True,wierzch=False,krycie=100,krycie_okienek=96,klawisze=dict(widok='F9',cena='F10',nowa='F8'),tekst=1.0,akcent='Fiolet',ruch=True,poz=[24,150],historia=[])
+DOM=dict(duza=False,ile_duza=15,poziom=65,zasieg=0,wybuch=0,geo='1040x760+120+80',tier=10,ile=5,boss=True,wierzch=False,krycie=100,krycie_okienek=96,klawisze=dict(widok='F9',cena='F10',nowa='F8'),tekst=1.0,akcent='Fiolet',ruch=True,poz=[24,150],historia=[])
+ZLOTA_DUZA=60   # Ex: w duzej zlote skrzynie czesto daja Divine, dokladnej szansy nikt nie podal
 OPISY=dict(widok=('Dodaj widok ekspedycji','\ue722'),cena=('Pokaż cenę przedmiotu','\ue8ec'),nowa=('Zacznij nową ekspedycję','\ue72c'))
 def wczytaj():
     try: u=json.load(open(UST,encoding='utf8'))
@@ -55,7 +56,7 @@ class Okno(tk.Tk):
     def __init__(s):
         super().__init__();s.withdraw();s.title('PoE2 Pomocnik');s.configure(bg=TLO);s.u=wczytaj();[h.update(szuka=False) for h in s.u['historia']];s.ost=None;s.minsize(860,560);s.geometry(s.u['geo']);start(s);s.styl()
         s.l=lupy.Lupy();s.zbiera=False;s.wagi();s.q=queue.Queue();s.zad=queue.Queue();s.m=M.Mapa();s.c=None;s.wybor={};s.im=None;s.kam=[];s.stan='';s.dym=None;s.wynik=None;s.rodzaj=None;s.sek=None;s.lapie=None;s.watek=0;s.zajete=[]
-        s.tier_,s.ile_,s.boss_=s.u['tier'],s.u['ile'],s.u['boss'];s.buduj('eksp')
+        s.parametry();s.buduj('eksp')
         s.protocol('WM_DELETE_WINDOW',s.koniec);s.bind('<Key>',s.nowy_klawisz)
         threading.Thread(target=s.klawisze,daemon=True).start();threading.Thread(target=s.praca,daemon=True).start();s.zad.put(('ceny',False));s.after(40,s.petla);s.after(60000,s.swieze)
         s.attributes('-alpha',0.,'-topmost',s.u['wierzch']);s.deiconify();s.update_idletasks();ciemna_belka(s);ukryj_na_zrzucie(s);anim(s,220,lambda t:s.attributes('-alpha',t*s.u['krycie']/100))
@@ -63,9 +64,15 @@ class Okno(tk.Tk):
     def styl(s): St.s=s.u['tekst']*s.winfo_fpixels('1i')/96;St.akcent=AKCENTY.get(s.u['akcent'],AKCENTY['Fiolet']);St.ruch=s.u['ruch'];ui._run.clear()
     def zapisz(s):
         os.makedirs('dane',exist_ok=True);json.dump(s.u,open(UST+'.tmp','w',encoding='utf8'),ensure_ascii=False,indent=1);os.replace(UST+'.tmp',UST)
+    def parametry(s):
+        """duza ekspedycja: wlasna liczba ladunkow, poziom obszaru i premie do zasiegu oraz wybuchu"""
+        u=s.u;d=u['duza'];s.boss_=u['boss'];s.duza_=d;s.ile_=u['ile_duza'] if d else u['ile'];s.poz_=u['poziom'] if d else 64+u['tier'];s.zas_=M.ZASIEG*(1+u['zasieg']/100*d);s.pr_=M.PR*(1+u['wybuch']/100*d)
+    def tryb(s,v):
+        if v==s.u['duza']: return
+        s.ustaw('duza',v);s.zad.put(('nowa',None));s.sek=None;s.idz('eksp',False)
     def ustaw(s,k,v,od_nowa=False):
         s.u[k]=v;s.zapisz()
-        if k in('tier','ile','boss'): s.tier_,s.ile_,s.boss_=s.u['tier'],s.u['ile'],s.u['boss'];s.przelicz()
+        if k in('tier','ile','boss','ile_duza','poziom','zasieg','wybuch','duza'): s.parametry();s.przelicz()
         if od_nowa: s.styl();s.buduj(s.sek)
     def koniec(s):
         if s.state()=='normal': s.u['geo']=s.geometry()
@@ -109,8 +116,11 @@ class Okno(tk.Tk):
     # ---------- sekcja: ekspedycja
     def str_eksp(s,p):
         g=s.naglowek(p,'Ekspedycja');Guzik(g,'Nowa','\ue72c',lambda:s.zad.put(('nowa',None))).pack(side='right',padx=(px(16),0))
-        b=tk.Frame(g,bg=TLO);b.pack(side='right',padx=(px(18),0));tekst(b,'Boss',12,kol=SZARY).pack(side='left',padx=(0,px(8)));Przelacznik(b,s.u['boss'],lambda v:s.ustaw('boss',v)).pack(side='left')
-        Licznik(g,'Ładunki',s.u['ile'],1,12,lambda v:s.ustaw('ile',v)).pack(side='right',padx=(px(18),0));Licznik(g,'Tier',s.u['tier'],1,16,lambda v:s.ustaw('tier',v)).pack(side='right')
+        d=s.u['duza'];Wybor(g,((False,'Zwykła'),(True,'Duża')),d,s.tryb).pack(side='left',padx=(px(18),0))
+        g=tk.Frame(p,bg=TLO);g.pack(fill='x',padx=px(26),pady=(0,px(12)));L=lambda t,k,od,do,**x:Licznik(g,t,s.u[k],od,do,lambda v:s.ustaw(k,v),**x).pack(side='left',padx=(0,px(16)))
+        if d: L('Poziom','poziom',60,90);L('Ładunki','ile_duza',1,40);L('Zasięg +','zasieg',0,100,krok=5,kon='%');L('Wybuch +','wybuch',0,100,krok=5,kon='%')
+        else: L('Tier','tier',1,16);L('Ładunki','ile',1,12)
+        tekst(g,'Boss',12,kol=SZARY).pack(side='left',padx=(0,px(8)));Przelacznik(g,s.u['boss'],lambda v:s.ustaw('boss',v)).pack(side='left')
         s.st=tekst(p,s.stan,12,kol=SZARY,anchor='w');s.st.pack(fill='x',padx=px(26),pady=(0,px(10)));s.cialo=tk.Frame(p,bg=TLO);s.cialo.pack(fill='both',expand=True,padx=px(26),pady=(0,px(20)));s.rys_eksp()
     def rys_eksp(s):
         if s.sek!='eksp' or not s.cialo.winfo_exists(): return
@@ -201,10 +211,10 @@ class Okno(tk.Tk):
         else: tekst(f,'Dodaj przyciskiem powyżej albo włącz zbieranie i sprawdzaj przedmioty klawiszem '+s.u['klawisze']['cena']+'.',12,kol=SZARY,wraplength=px(640),justify='left').pack(anchor='w',pady=(px(4),px(14)))
         L=s.l.lista
         if L:
-            a,b,c=s.l.wagi();K=Karta(f);K.pack(fill='x',pady=(0,px(10)));r=tk.Frame(K.w,bg=KARTA);r.pack(fill='x');tekst(r,f'Zapisane ekspedycje: {len(L)}',13,True).pack(side='left');tekst(r,'średnio '+(ex(sum(map(s.l.suma,L))/len(L),k) or '0 Ex'),14,True,ZIELEN).pack(side='right')
-            tekst(K.w,f'Plan liczy: skrzynia {a:.1f} Ex, złota {b:.1f} Ex'+('' if len(L)>=lupy.OD else f'. Z Twoich danych zacznie po {lupy.OD} ekspedycjach ({len(L)}/{lupy.OD}).'),12,kol=SZARY).pack(anchor='w',pady=(px(6),px(6)))
+            a,b,c=s.l.wagi();K=Karta(f);K.pack(fill='x',pady=(0,px(10)));r=tk.Frame(K.w,bg=KARTA);r.pack(fill='x');zw=sum(not x.get('duza') for x in L);tekst(r,f'Zapisane ekspedycje: {len(L)}',13,True).pack(side='left');tekst(r,'średnio '+(ex(sum(map(s.l.suma,L))/len(L),k) or '0 Ex'),14,True,ZIELEN).pack(side='right')
+            tekst(K.w,f'Plan liczy: skrzynia {a:.1f} Ex, złota {b:.1f} Ex'+('' if zw>=lupy.OD else f'. Z Twoich danych zacznie po {lupy.OD} zwykłych ekspedycjach ({zw}/{lupy.OD}).'),12,kol=SZARY).pack(anchor='w',pady=(px(6),px(6)))
             for x in L[::-1][:15]:
-                r=tk.Frame(K.w,bg=KARTA);r.pack(fill='x',pady=px(3));tekst(r,time.strftime('%d.%m  %H:%M',time.localtime(x['czas'])),12,kol=SZARY).pack(side='left');tekst(r,f"{x['skrzynie']+x['zlote']} skrzyń"+(', boss' if x['boss'] else ''),12,kol=SZARY).pack(side='left',padx=px(14))
+                r=tk.Frame(K.w,bg=KARTA);r.pack(fill='x',pady=px(3));tekst(r,time.strftime('%d.%m  %H:%M',time.localtime(x['czas'])),12,kol=SZARY).pack(side='left');tekst(r,f"{x['skrzynie']+x['zlote']} skrzyń"+(', duża' if x.get('duza') else '')+(', boss' if x['boss'] else ''),12,kol=SZARY).pack(side='left',padx=px(14))
                 Guzik(r,ikon='\ue74d',cmd=lambda x=x:(L.remove(x),s.l.zapisz(),s.wagi(),s.odsw_lupy()),n=10,wys=26).pack(side='right',padx=(px(10),0));tekst(r,ex(s.l.suma(x),k) or '0 Ex',12,True).pack(side='right')
     def odsw_lupy(s):
         if s.sek=='lupy': s.sek=None;s.idz('lupy',False)
@@ -274,8 +284,8 @@ class Okno(tk.Tk):
     def ok_cena(s,g,b,x): ikona(g,'\ue8ec',15,St.akcent).pack(side='left',padx=(px(2),px(9)));tekst(g,'Cena',12,True).pack(side='left');s.przedmiot(b,x,True)
     def ok_eksp(s,g,b):
         ikona(g,'\ue707',15,St.akcent).pack(side='left',padx=(px(2),px(9)));tekst(g,s.stan or 'Ekspedycja',12,True,anchor='w').pack(side='left')
-        for o in sorted((o for o in s.kam if o.get('runy')),key=lambda o:-o['war'][0])[:4]: s.kamien(b,o,True)
-        if s.im is not None and getattr(s.m,'ciag',None): b.foto=ImageTk.PhotoImage(zaokr(s.im.rysuj(px(372),px(320),zn=.6*St.s),1));tk.Label(b,image=b.foto,bg=TLO,bd=0).pack()
+        for o in sorted((o for o in s.kam if o.get('runy')),key=lambda o:(-bool(o.get('trasa')),-o['war'][0]))[:4]: s.kamien(b,o,True)
+        if s.im is not None and getattr(s.m,'ciag',None): b.foto=ImageTk.PhotoImage(zaokr(s.im.rysuj(px(372),px(420 if s.duza_ else 320),zn=(.5 if s.duza_ else .6)*St.s),1));tk.Label(b,image=b.foto,bg=TLO,bd=0).pack()
     # ---------- praca w tle
     def klawisze(s):
         s.watek=ctypes.windll.kernel32.GetCurrentThreadId();K=['widok','cena','nowa'];R=ctypes.windll.user32
@@ -317,7 +327,8 @@ class Okno(tk.Tk):
                     s.q.put(('cena',w))   # najpierw okienko, dopiero potem szukanie
                     if w and w.get('szuka'): threading.Thread(target=s.rynek,args=(dict(w),),daemon=True).start()
                 elif co=='widok':
-                    s.zachowaj(x);mial=bool(s.m.ob);dok=s.m.widok(x)
+                    s.zachowaj(x);mial=bool(s.m.ob);dok=s.m.widok(x,trzymaj=s.duza_)
+                    if mial and not dok and s.duza_: s.q.put(('dym',('Nie łączę tego widoku. Cofnij się bliżej',  '\ue7ba',ZLOTO,3500)));continue
                     if mial and not dok: s.wybor={};s.q.put(('dym',('Wracam do poprzedniej mapki','\ue72c',None) if s.m.wrocil else ('Nowa ekspedycja','\ue72c',None)))
                     s.licz(True)
                 elif co=='licz' and s.m.ob: s.licz(False)
@@ -343,14 +354,14 @@ class Okno(tk.Tk):
         if s.c is None: s.c=ceny()
         k=[o for o in s.m.ob if o['typ']=='kamien']
         for i,o in enumerate(k):
-            o.update(litera='ABCDEFGHIJ'[i%10],nag=[],kolor=(110,110,110),dobry=False,opis='',war=(0,False))
+            o.update(litera='ABCDEFGHIJKLMNOPQRSTUVWXYZ'[i%26],nag=[],kolor=(110,110,110),dobry=False,opis='',war=(0,False))
             if not o.get('runy'): continue
-            n=nagrody(o['runy'],o['korona'],64+s.tier_,s.c);o['nag']=n;j=s.wybor.get(id(o))
+            n=nagrody(o['runy'],o['korona'],s.poz_,s.c);o['nag']=n;j=s.wybor.get(id(o))
             if j is None or j>=len(n):   # nagroda z grozna korona musi byc wyraznie drozsza
                 pew=[(a['cena']*(.65 if a['uwaga'] else 1),-q) for q,a in enumerate(n) if a['cena'] and not a['loteria']];j=-max(pew)[1] if pew else 0
             o['j']=j
             if n: a=n[j];v=a['cena'] or (25 if a['loteria'] else 0);d=v>=2.5;o.update(dobry=d,opis=(ex(a['cena'],s.c['kurs']) if a['cena'] else 'loteria') if d else 'pomiń',kolor=(40,150,90) if d else (110,110,110),war=(v if d else -2,bool(a['uwaga'])))
-        c=s.m.plan(lambda o:o['war'],s.ile_,boss=s.boss_);det=any(o['typ']=='deto' for o in s.m.ob)
+        c=s.m.plan(lambda o:o['war'],s.ile_,zasieg=s.zas_,boss=s.boss_,pr=s.pr_,zlota=max(ZLOTA_DUZA,M.EX['zlota']) if s.duza_ else None);det=any(o['typ']=='deto' for o in s.m.ob)
         if not s.m.ob:
             s.q.put(('dym',('Nie widzę tu ekspedycji','\ue7ba',ZLOTO)));s.q.put(('plan',(None,[],'',False)));return
         t=f'Plan: {len(c)} ładunków' if c and len(c)>4 else f'Plan: {len(c)} ładunki' if len(c)>1 else 'Plan: 1 ładunek' if c else 'Poszukaj detonatora' if not det else 'Brak planu'
@@ -386,7 +397,7 @@ class Okno(tk.Tk):
                     if s.sek=='ceny': s.sek=None;s.idz('ceny',False)
                 else:
                     s.im,s.kam,s.stan,gra=x;s.rys_eksp()
-                    if s.im is not None and getattr(s.im,'ciag',None) and not s.l.teraz['rzeczy']: s.l.z_planu(s.im.ob)   # po pierwszym lupie liczby juz sie nie zmieniaja
+                    if s.im is not None and getattr(s.im,'ciag',None) and not s.l.teraz['rzeczy']: s.l.z_planu(s.im.ob,s.u['duza'])   # po pierwszym lupie liczby juz sie nie zmieniaja
                     zyje=s.wynik and s.wynik.winfo_exists() and s.rodzaj=='eksp'
                     if s.im is not None and s.kam and (gra or zyje): s.okienko('eksp',s.ok_eksp)
                     elif s.im is None and zyje: s.wynik.zamknij()
