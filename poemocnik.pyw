@@ -16,7 +16,7 @@ from ceny import ceny
 from przedmiot import wycen,_pyt
 UST=os.environ.get('POEMOCNIK_UST','dane/ustawienia.json')
 DOM=dict(duza=False,ile_duza=15,poziom=65,zasieg=0,wybuch=0,geo='1040x760+120+80',tier=10,ile=5,boss=True,wierzch=False,krycie=100,krycie_okienek=96,postac='ogolna',klawisze=dict(widok='F9',cena='F10',nowa='F8',skan='F7'),tekst=1.0,akcent='Fiolet',ruch=True,poz=[24,150],historia=[])
-OPISY=dict(widok=('Dodaj widok ekspedycji','\ue722'),cena=('Pokaż cenę przedmiotu','\ue8ec'),nowa=('Zacznij nową ekspedycję','\ue72c'),skan=('Policz otwartą skrytkę','\ue719'))
+OPISY=dict(widok=('Dodaj widok ekspedycji','\ue722'),cena=('Pokaż cenę przedmiotu','\ue8ec'),nowa=('Zacznij nową ekspedycję','\ue72c'),skan=('Policz skrytkę albo Ritual','\ue719'))
 PROFILE=dict(ogolna=waystone.OGOLNY,lich=waystone.PROFIL)
 WERDYKT=dict(dobra=('Możesz wchodzić',ZIELEN),uwazaj=('Ostrożnie',ZLOTO),nie=('Nie wchodź',CZERWIEN))
 def wczytaj():
@@ -311,8 +311,11 @@ class Okno(tk.Tk):
     def ok_cena(s,g,b,x): ikona(g,'\ue8ec',15,St.akcent).pack(side='left',padx=(px(2),px(9)));tekst(g,'Cena',12,True).pack(side='left');s.przedmiot(b,x,True)
     def ok_skan(s,g,b,r):
         """wartosc otwartego okna: najpierw to, co warto sprzedac, waluta do handlu osobno"""
-        k=s.c['kurs'];ikona(g,'\ue719',15,St.akcent).pack(side='left',padx=(px(2),px(9)));tekst(g,'Wartość',12,True).pack(side='left');W=('Divine Orb','Exalted Orb','Chaos Orb');K=Karta(b);K.pack(fill='x',pady=(0,px(8)));tekst(K.w,ex(r['suma'],k) or '0 Ex',26,True,ZIELEN).pack(anchor='w')
-        w=sum(q['razem'] for q in r['rzeczy'] if q['nazwa'] in W);tekst(K.w,f"Waluta {ex(w,k) or '0 Ex'}, reszta {ex(r['suma']-w,k) or '0 Ex'}",12,kol=SZARY).pack(anchor='w')
+        k=s.c['kurs'];ikona(g,'\ue719',15,St.akcent).pack(side='left',padx=(px(2),px(9)));tekst(g,'Ritual' if r['ritual'] else 'Wartość',12,True).pack(side='left');W=('Divine Orb','Exalted Orb','Chaos Orb');K=Karta(b);K.pack(fill='x',pady=(0,px(8)));tekst(K.w,ex(r['suma'],k) or '0 Ex',26,True,ZIELEN).pack(anchor='w')
+        if r['ritual']:   # kosztu w Tribute nie widac bez najechania, wiec program ocenia sama wartosc
+            d=[q for q in r['rzeczy'] if q['razem']>=10];tekst(K.w,('Bierz albo odłóż: '+d[0]['nazwa']) if d else 'Nic drogiego, możesz losować dalej',12,kol=ZLOTO if d else SZARY,justify='left',wraplength=px(300)).pack(anchor='w');W=()
+        w=sum(q['razem'] for q in r['rzeczy'] if q['nazwa'] in W)
+        if not r['ritual']: tekst(K.w,f"Waluta {ex(w,k) or '0 Ex'}, reszta {ex(r['suma']-w,k) or '0 Ex'}",12,kol=SZARY).pack(anchor='w')
         l=[q for q in r['rzeczy'] if q['nazwa'] not in W and q['razem']>=1][:10]
         if l:
             K=Karta(b);K.pack(fill='x',pady=(0,px(8)));tekst(K.w,'Najcenniejsze',12,kol=SZARY).pack(anchor='w',pady=(0,px(4)))
@@ -321,7 +324,8 @@ class Okno(tk.Tk):
                 if q['obrot']<1500: ikona(f,'\ue7ba',10,ZLOTO).pack(side='right',padx=px(6))
             if any(q['obrot']<1500 for q in l): tekst(K.w,'Znak ostrzeżenia: mały obrót, cena niepewna.',11,kol=SZARY).pack(anchor='w',pady=(px(4),0))
         bc=[q['nazwa'] for q in r['rzeczy'] if q['cena'] is None]
-        if r['nieznane'] or bc:
+        if r['ritual']: tekst(b,f"Sprzęt sprawdź osobno: Ctrl+C i {s.u['klawisze']['cena']}. Koszt w Tribute zobaczysz po najechaniu.",11,kol=SZARY,justify='left',wraplength=px(340)).pack(anchor='w',padx=px(4))
+        elif r['nieznane'] or bc:
             K=Karta(b);K.pack(fill='x');tekst(K.w,f"Bez ceny: {len(r['nieznane'])+len(bc)}. Najedź, Ctrl+C i {s.u['klawisze']['cena']}",12,kol=ZLOTO).pack(anchor='w')
             if bc: tekst(K.w,', '.join(bc),11,kol=SZARY,justify='left',wraplength=px(300)).pack(anchor='w')
             f=tk.Frame(K.w,bg=KARTA);f.pack(anchor='w',pady=(px(6),0));b.foto=[]
@@ -385,7 +389,7 @@ class Okno(tk.Tk):
                     if w and w.get('szuka'): threading.Thread(target=s.rynek,args=(dict(w),),daemon=True).start()
                 elif co=='skan':
                     if s.c is None: s.c=ceny()
-                    r=skrytka.skanuj(x,s.c);s.zachowaj(skrytka.norm(x).crop((0,0,890,1100)),8,'dane/skany');s.q.put(('skan',r))
+                    r=skrytka.skanuj(x,s.c);s.zachowaj(r['obraz'] if r['pol'] else x,8,'dane/skany');s.q.put(('skan',r))
                     for q in [q for q in r['rzeczy'] if q['nazwa'] in skrytka.ikonki.BILETY and q['cena'] is None]:   # bilety do Ascendancy: najtansza oferta z rynku
                         try: w=rynek.oferty([_pyt(q['nazwa'])],s.c)
                         except Exception: break
@@ -446,7 +450,7 @@ class Okno(tk.Tk):
                     if x: s.powiadom('Klawisz zajęty: '+', '.join(x),'\ue7ba',ZLOTO,3500)
                 elif co=='auto': s.powiadom('Zapisane' if x[1] else 'Nie udało się zmienić startu','\ue73e' if x[1] else '\ue7ba',ZIELEN if x[1] else CZERWIEN)
                 elif co=='skan':
-                    if not x['pol']: s.powiadom('Nie widzę tu przedmiotów. Otwórz skrytkę','\ue7ba',ZLOTO,2500)
+                    if not x['pol']: s.powiadom('Nie widzę tu przedmiotów. Otwórz skrytkę albo Ritual','\ue7ba',ZLOTO,2500)
                     else: s.ost=None;s.okienko('skan',lambda g,b:s.ok_skan(g,b,x))
                 elif co=='skan+':
                     if s.rodzaj=='skan' and s.wynik and s.wynik.winfo_exists(): s.okienko('skan',lambda g,b:s.ok_skan(g,b,x))

@@ -9,7 +9,7 @@ Liczy wszystko na tym komputerze, bez AI i bez tokenów. Uruchom: `Start.bat`.
 | **F9** | Dodaje widok ekspedycji: kamienie, nagrody, ceny, skrzynie, plan ładunków. Obejdź teren i naciśnij F9 w każdym miejscu. |
 | **F10** | Cena przedmiotu. Najpierw najedź na przedmiot i wciśnij Ctrl+C. |
 | **F8** | Nowa ekspedycja, czyści mapkę. |
-| **F7** | Wartość otwartej zakładki skrytki: suma i co sprzedać najpierw. |
+| **F7** | Wartość otwartej zakładki skrytki albo nagród Ritual: suma i co najcenniejsze. |
 
 Po F7, F9 i F10 wynik pojawia się w małym okienku nad grą. Zostaje, dopóki go nie zamkniesz, i można je przesunąć. Klawisze zmienisz w Ustawieniach.
 
@@ -31,8 +31,11 @@ Po F7, F9 i F10 wynik pojawia się w małym okienku nad grą. Zostaje, dopóki g
 ## Waystone'y
 Ctrl+C na mapie i F10: oprócz ceny zobaczysz „Możesz wchodzić”, „Ostrożnie” albo „Nie wchodź” i powody. Postać wybierasz w Ustawieniach. Progi to szacunek, a nie dane z gry.
 
+## Ritual
+Otwórz okno nagród i wciśnij F7. Program wskaże najcenniejszą rzecz z ceną na giełdzie. Kosztu w Tribute nie widać na ekranie bez najechania, więc porównaj go sam. Sprzęt sprawdź przez Ctrl+C i F10.
+
 ## Skrytka
-F7 czyta tylko otwartą zakładkę. Sprawdzone na zakładce z walutami. Sprzęt i przedmioty bez ceny pokazuje osobno, wtedy użyj Ctrl+C i F10.
+F7 czyta tylko otwartą zakładkę. Sprawdzone na zakładce z walutami. Trzy pary Ancient Rune mają ten sam obrazek, wtedy widać obie nazwy i niższą cenę. Sprzęt i przedmioty bez ceny pokazuje osobno, wtedy użyj Ctrl+C i F10.
 
 ## Aktualizacje
 Przy starcie program pyta GitHuba o nową wersję. Zaktualizujesz ją przyciskiem w Ustawieniach, bez Twojej zgody nic się nie pobiera. Ustawienia i łupy zostają.

@@ -10,7 +10,15 @@ P.Okno.zachowaj=lambda s,i,*a:None
 w=P.Okno()
 def foto(o,n):
     o.update();h=P.ui.uchwyt(o);a,b,c,d=win32gui.GetWindowRect(h);W,H=c-a,d-b;dc=win32ui.CreateDCFromHandle(win32gui.GetWindowDC(h));m=dc.CreateCompatibleDC();bm=win32ui.CreateBitmap();bm.CreateCompatibleBitmap(dc,W,H);m.SelectObject(bm);ctypes.windll.user32.PrintWindow(h,m.GetSafeHdc(),2);Image.frombuffer('RGB',(W,H),bm.GetBitmapBits(True),'raw','BGRX',0,1).save(f'testy/_o_{n}.png')
-w.u['postac']='lich';WAY='Item Class: Waystones\nRarity: Rare\nGhost Navigation\nWaystone (Tier 10)\n--------\nRevives Available: 1\nWaystone Drop Chance: +60%\nItem Rarity: +22%\n--------\n-5% maximum Player Resistances\nMonsters deal 16% of Damage as Extra Chaos\nPlayers are periodically Cursed with Enfeeble\n'
-A=[(700,lambda:w.zad.put(('skan',Image.open('testy/stash/1798461592.png').convert('RGB')))),(9000,lambda:foto(w.wynik,'skan')),(9200,lambda:w.zad.put(('cena',WAY))),(10200,lambda:foto(w.wynik,'way')),(10300,lambda:w.idz('ust')),(10900,lambda:foto(w,'ust')),(11100,w.koniec)]
-for t,f in A: w.after(t,f)
-w.mainloop();print('koniec')
+w.u['postac']='lich';RIT=Image.open('testy/stash/1798461592.png').convert('RGB');RIT.paste(Image.open('testy/ritual/okno.png'),(1255,120));WAY='Item Class: Waystones\nRarity: Rare\nGhost Navigation\nWaystone (Tier 10)\n--------\nRevives Available: 1\nWaystone Drop Chance: +60%\nItem Rarity: +22%\n--------\n-5% maximum Player Resistances\nMonsters deal 16% of Damage as Extra Chaos\nPlayers are periodically Cursed with Enfeeble\n'
+import time
+K=[('skan',lambda:w.zad.put(('skan',Image.open('testy/stash/1798461592.png').convert('RGB')))),('way',lambda:w.zad.put(('cena',WAY))),('ritual',lambda:w.zad.put(('skan',RIT)))]
+def krok(i=0):
+    if i==len(K): w.idz('ust');w.after(700,lambda:(foto(w,'ust'),w.koniec()));return
+    if w.wynik and w.wynik.winfo_exists(): w.wynik.destroy()
+    w.wynik=None;K[i][1]();czekaj(i,time.time())
+def czekaj(i,t):
+    if w.wynik and w.wynik.winfo_exists(): print(K[i][0],round(time.time()-t,1),'s');w.after(600,lambda:(foto(w.wynik,K[i][0]),krok(i+1)))
+    elif time.time()-t>25: print('BRAK OKNA',K[i][0]);w.koniec()
+    else: w.after(50,lambda:czekaj(i,t))
+w.after(700,krok);w.mainloop();print('koniec')

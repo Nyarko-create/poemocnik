@@ -5,6 +5,7 @@ import numpy as np
 from PIL import Image
 from scipy.ndimage import label,find_objects,binary_opening,binary_dilation
 import ikonki
+from silnik import ncc
 K=os.path.dirname(os.path.abspath(__file__));WZ=os.path.join(K,'dane','cyfry.npz')
 WYS=1440;BOK=70     # wielkosci sa dla ekranu o wysokosci 1440
 def norm(im): im=im.convert('RGB');return im if im.height==WYS else im.resize((round(im.width*WYS/im.height),WYS),Image.LANCZOS)
@@ -45,21 +46,29 @@ def _baza():
             q=np.asarray(i.resize((ROZM,ROZM),Image.LANCZOS),np.float32);al=q[...,3:]/255;T.append(q[...,:3]*al+np.array([10,10,48],np.float32)*(1-al));M.append(al[...,0]>.5);N.append(a)
         _B=(np.array(T),np.array(M),N)
     return _B
+_KS={}
+def _ksztalt(f):
+    if f not in _KS: i=Image.open(os.path.join(ikonki.KAT,f)).convert('RGBA');_KS[f]=(i,i.getchannel('A').point(lambda v:255*(v>60)).getbbox())
+    return _KS[f]
 def duze_pole(a,x,y,w,h):
     """srodkowe pole zakladki z walutami: przedmiot 1x1 lezy na srodku, pomniejszony i bez liczby -> (nazwy, wynik) albo None"""
     c=a[y+h//2-56:y+h//2+56,x:x+w].astype(np.float32);r,g,b=c[...,0],c[...,1],c[...,2];v=~((b-r>18)&(r<48)&(abs(r-g)<10));v[:,:7]=v[:,-7:]=False;v=binary_opening(v,np.ones((3,3)));yy,xx=np.nonzero(v)
     if len(yy)<200: return None
-    H,W=yy.max()-yy.min()+1,xx.max()-xx.min()+1;y0,x0=yy.min(),xx.min();o=[]
+    H,W=yy.max()-yy.min()+1,xx.max()-xx.min()+1;y0,x0=yy.min(),xx.min()
+    def proba(i,bb,D,R,co):
+        o=-1.
+        for dw in D:
+            z=np.asarray(i.crop(bb).resize((W+dw,round((W+dw)*(bb[3]-bb[1])/(bb[2]-bb[0]))),Image.LANCZOS),np.float32)[::co,::co];al=z[...,3:]/255;k,l=round((W+dw)*(bb[3]-bb[1])/(bb[2]-bb[0])),W+dw
+            P=[c[y0+dy:y0+dy+k:co,x0+dx:x0+dx+l:co] for dy in R for dx in R if y0+dy>=0 and x0+dx>=0 and y0+dy+k<=c.shape[0] and x0+dx+l<=c.shape[1]]
+            if P: o=max(o,float(_Wzory((z[...,:3]*al+np.array([10,10,48],np.float32)*(1-al))[None],(al[...,0]>.3)[None])(np.stack(P)).max()))
+        return o
     n={}
     for q,f,_ in ikonki.pobierz(): n.setdefault(f,[]).append(q)
+    K1=[]
     for f,q in n.items():
-        i=Image.open(os.path.join(ikonki.KAT,f)).convert('RGBA');bb=i.getchannel('A').point(lambda v:255*(v>60)).getbbox()
-        if not bb or abs((bb[2]-bb[0])/(bb[3]-bb[1])*H/W-1)>.15: continue
-        for dw in(0,2,4):
-            z=np.asarray(i.crop(bb).resize((W+dw,round((W+dw)*(bb[3]-bb[1])/(bb[2]-bb[0]))),Image.LANCZOS),np.float32);al=z[...,3:]/255;t=z[...,:3]*al+np.array([10,10,48],np.float32)*(1-al);m=(al[...,0]>.3)[None];k,l=t.shape[:2]
-            for dy in range(-4,3):
-                for dx in range(-4,3):
-                    if y0+dy>=0 and x0+dx>=0 and y0+dy+k<=c.shape[0] and x0+dx+l<=c.shape[1]: o.append((float(_zgod(c[y0+dy:y0+dy+k,x0+dx:x0+dx+l],t[None],m)[0]),q))
+        i,bb=_ksztalt(f)
+        if bb and abs((bb[2]-bb[0])/(bb[3]-bb[1])*H/W-1)<=.15: K1.append((proba(i,bb,(0,4),(-3,-1,1),3),f,q))
+    o=[(proba(*_ksztalt(f),(0,2,4),range(-4,3),1),q) for _,f,q in sorted(K1,key=lambda r:-r[0])[:12]]
     if not o: return None
     b=max(o,key=lambda r:r[0]);return (b[1],b[0]) if b[0]>.7 else None
 def _zakryte():
@@ -68,14 +77,21 @@ def _zgod(P,T,M):
     """zamaskowana korelacja: P (h,w,3), T (n,h,w,3), M (n,h,w)"""
     m=M[...,None].astype(np.float32);n=m.sum((1,2,3))*3+1e-6;p=P[None]*m;t=T*m;sp,st=p.sum((1,2,3)),t.sum((1,2,3))
     c=(p*t).sum((1,2,3))-sp*st/n;vp=(p*p).sum((1,2,3))-sp*sp/n;vt=(t*t).sum((1,2,3))-st*st/n;return c/np.sqrt(np.maximum(vp,n*60)*np.maximum(vt,1))
+class _Wzory:
+    """to samo co _zgod, ale wiele wycinkow naraz przez mnozenie macierzy"""
+    def __init__(s,T,M):
+        m=M.reshape(len(M),-1).astype(np.float32);t=T.reshape(len(T),-1,3);s.m=m;s.n=m.sum(1)*3+1e-6;t=(t-((t*m[...,None]).sum((1,2))/s.n)[:,None,None])*m[...,None];s.t=t.reshape(len(T),-1);s.v=(s.t*s.t).sum(1)
+    def __call__(s,P):   # P (k,h,w,3) -> (wzory,k)
+        p=P.reshape(len(P),-1,3);sp=s.m@p.sum(2).T;vp=s.m@(p*p).sum(2).T-sp*sp/s.n[:,None];return s.t@p.reshape(len(P),-1).T/np.sqrt(np.maximum(vp,s.n[:,None]*60)*np.maximum(s.v,1)[:,None])
+_G=None
 def przedmiot(a,x,y,w,h):
     """-> (nazwy z tym obrazkiem, wynik, nazwy drugiego, przewaga)"""
-    T,M,N=_baza();z=_zakryte();cx,cy=x+(w-ROZM)//2,y+(h-ROZM)//2;p=np.pad(a.astype(np.float32),((8,8),(8,8),(0,0)),mode='edge');wy=lambda dx,dy:p[cy+dy+8:cy+dy+8+ROZM,cx+dx+8:cx+dx+8+ROZM]
-    s=np.full(len(N),-1.,np.float32);k=slice(1,None,3)
-    for d in((0,0),(-2,0),(2,0),(0,-2),(0,2)): s=np.maximum(s,_zgod(wy(*d)[k,k],T[:,k,k],(M&z)[:,k,k]))
-    j=np.argsort(-s)[:8];s=np.full(len(j),-1.,np.float32)
-    for dx in range(-3,4):
-        for dy in range(-3,4): s=np.maximum(s,_zgod(wy(dx,dy),T[j],(M&z)[j]))
+    global _G
+    T,M,N=_baza();z=_zakryte();cx,cy=x+(w-ROZM)//2,y+(h-ROZM)//2;p=np.pad(a[max(cy-8,0):cy+ROZM+8,max(cx-8,0):cx+ROZM+8].astype(np.float32),((max(8-cy,0),max(cy+ROZM+8-a.shape[0],0)),(max(8-cx,0),max(cx+ROZM+8-a.shape[1],0)),(0,0)),mode='edge');wy=lambda dx,dy:p[dy+8:dy+8+ROZM,dx+8:dx+8+ROZM]
+    k=slice(1,None,3)
+    if _G is None: _G=_Wzory(T[:,k,k],(M&z)[:,k,k])
+    s=_G(np.stack([wy(*d)[k,k] for d in((i,j) for i in(-2,0,2) for j in(-2,0,2))])).max(1);j=np.argsort(-s)[:32]
+    s=_Wzory(T[j],(M&z)[j])(np.stack([wy(dx,dy) for dx in range(-3,4) for dy in range(-3,4)])).max(1)
     o=np.argsort(-s);return N[j[o[0]]],float(s[o[0]]),N[j[o[1]]],float(s[o[0]]-s[o[1]])   # nazwy, wynik, drugie nazwy, przewaga
 # ---------- liczby (lewy gorny rog) i poziomy rzymskie (prawy dolny rog)
 def _jasne(a): return np.clip((a.min(2).astype(np.float32)-130)/90,0,1)
@@ -113,11 +129,32 @@ def nazwa(n,r):
     """jeden obrazek, kilka nazw: rozstrzyga poziom z rogu pola -> nazwa albo None"""
     if len(n)==1: return n[0]
     if 'Level' in n[0]: k=[x for x in n if r and x.endswith(f'(Level {RZYM[r]})')];return k[0] if k else None
-    b=min(n,key=len);k=STOPNIE.get(r,'?')+b;return k if k in n and all(x.endswith(b) for x in n) else None
+    b=min(n,key=len);k=STOPNIE.get(r,'?')+b
+    if not all(x.endswith(b) for x in n): return ' albo '.join(sorted(n)) if len(n)==2 else None   # dwie rozne runy z tym samym obrazkiem
+    return k if k in n else None
+def okno_ritual(n):
+    """lewy gorny rog siatki nagrod Ritual (12x10 pol) albo None; szuka napisu "Tribute Remaining" na calym ekranie"""
+    t=np.load(os.path.join(K,'dane','ritual.npz'))['napis'].astype(np.float32);c=ncc(np.asarray(n.resize((n.width//2,n.height//2),Image.LANCZOS),np.float32).mean(2),t);y,x=np.unravel_index(c.argmax(),c.shape)
+    return (int(2*(x-t.shape[1]//2)-330+49),int(2*(y-t.shape[0]//2)-112+183)) if c[y,x]>.7 else None
+def pola_ritual(a):
+    """siatka 12x10 stoi zawsze tak samo; granatowe pola to rzeczy, ktorych postac moze uzyc, w tym cala waluta"""
+    r,g,b=(a[...,i].astype(int) for i in range(3));m=(b-r>18)&(r<48)&(abs(r-g)<10)&(b<90);o=[]
+    for j in range(10):
+        for i in range(12):
+            x,y=round(4+70.2*i),round(4+70.1*j)
+            if m[y:y+69,x:x+69].mean()>.08: o.append((x,y,69,69))
+    return o
+def _zlacz(z):
+    """sprzet zajmuje kilka pol: stykajace sie nieznane pola to jedna rzecz"""
+    o=[]
+    for x,y,w,h in z:
+        q=[a for a in o if x<=a[2]+4 and x+w>=a[0]-4 and y<=a[3]+4 and y+h>=a[1]-4];n=[min([x]+[a[0] for a in q]),min([y]+[a[1] for a in q]),max([x+w]+[a[2] for a in q]),max([y+h]+[a[3] for a in q])]
+        o=[a for a in o if a not in q]+[n]
+    return [(a,b,c-a,d-b) for a,b,c,d in o]
 def skanuj(im,ceny,prawa=890):
     """-> dict(rzeczy=[dict(nazwa,ile,cena,razem,x,y,obrot)], nieznane=[(x,y,w,h)], suma) dla lewego okna gry"""
-    n=norm(im).crop((0,0,prawa,1100));a=np.asarray(n);o=[];z=[]
-    for p in pola(a):
+    n=norm(im);R=okno_ritual(n);n=n.crop((R[0]-4,R[1]-4,R[0]+846,R[1]+706) if R else (0,0,prawa,1100));a=np.asarray(n);o=[];z=[]
+    for p in (pola_ritual(a) if R else pola(a)):
         if max(p[2:])>80:   # sprzet: cena tylko przez Ctrl+C
             d=duze_pole(a,*p) if 100<=p[2]<=116 else None;m=nazwa(d[0],None) if d else None;g=ceny['gielda'].get(m)
             if m: o.append(dict(nazwa=m,ile=1,cena=g[0] if g else None,razem=g[0] if g else 0,obrot=g[1] if g else 0,x=p[0],y=p[1],pewnosc=round(d[1],2),przewaga=0))
@@ -125,9 +162,10 @@ def skanuj(im,ceny,prawa=890):
             continue
         q,w,_,r=przedmiot(a,*p);m=nazwa(q,poziom(a,*p)) if w>=.75 else None
         if m is None: z.append(p);continue
-        g=ceny['gielda'].get(m);i=liczba(a,*p) or 1;o.append(dict(nazwa=m,ile=i,cena=g[0] if g else None,razem=g[0]*i if g else 0,obrot=g[1] if g else 0,x=p[0],y=p[1],pewnosc=round(w,2),przewaga=round(r,3)))
+        g=min((q for x in m.split(' albo ') if (q:=ceny['gielda'].get(x))),default=None);i=liczba(a,*p) or 1;o.append(dict(nazwa=m,ile=i,cena=g[0] if g else None,razem=g[0]*i if g else 0,obrot=g[1] if g else 0,x=p[0],y=p[1],pewnosc=round(w,2),przewaga=round(r,3)))
+    if R: z=_zlacz(z)
     s={}
     for q in o:   # te same rzeczy z kilku pol razem
         if q['nazwa'] in s: s[q['nazwa']]['ile']+=q['ile'];s[q['nazwa']]['razem']+=q['razem']
         else: s[q['nazwa']]=dict(q)
-    return dict(rzeczy=sorted(s.values(),key=lambda q:-q['razem']),nieznane=z,pol=len(o)+len(z),suma=sum(q['razem'] for q in o),miniatury=[n.crop((x,y,x+w,y+h)) for x,y,w,h in z[:8]])
+    return dict(ritual=bool(R),obraz=n,rzeczy=sorted(s.values(),key=lambda q:-q['razem']),nieznane=z,pol=len(o)+len(z),suma=sum(q['razem'] for q in o),miniatury=[n.crop((x,y,x+w,y+h)) for x,y,w,h in z[:8]])
