@@ -132,6 +132,7 @@ class Okno(tk.Tk):
         a=n[o['j']];c=ex(a['cena'],s.c['kurs']) or ('loteria' if a['loteria'] else '?');tekst(g,c,15,True,ZIELEN if dob else CIEMNY).pack(side='right');tekst(g,a['nazwa'],13,True,TEKST if dob else SZARY,anchor='w',justify='left',wraplength=px(190)).pack(side='left',fill='x')
         r=tk.Frame(w,bg=KARTA);r.pack(anchor='w',pady=(px(9),0));bok=px(30 if maly else 36)
         for i,x in enumerate(a['runy']): l=tk.Label(r,image=runa(x,bok,KARTA,i==o['korona']),bg=KARTA,bd=0);l.pack(side='left',padx=(0,px(5)))
+        if dob and s.stan.startswith('Plan') and not o.get('trasa'): tekst(w,'Poza trasą',11,kol=SZARY).pack(anchor='w',pady=(px(8),0))
         if a['uwaga']: u=tk.Frame(w,bg=KARTA);u.pack(anchor='w',pady=(px(8),0));ikona(u,'\ue7ba',12,ZLOTO).pack(side='left',padx=(0,px(6)));tekst(u,a['uwaga'],11,kol=ZLOTO).pack(side='left')
         if maly: return
         for i in [i for i in range(min(4,len(n))) if i!=o['j']][:3]:
@@ -273,12 +274,18 @@ class Okno(tk.Tk):
                     s.q.put(('cena',w))   # najpierw okienko, dopiero potem szukanie
                     if w and w.get('szuka'): threading.Thread(target=s.rynek,args=(dict(w),),daemon=True).start()
                 elif co=='widok':
-                    mial=bool(s.m.ob);dok=s.m.widok(x)
+                    s.zachowaj(x);mial=bool(s.m.ob);dok=s.m.widok(x)
                     if mial and not dok: s.wybor={};s.q.put(('dym',('Wracam do poprzedniej mapki','\ue72c',None) if s.m.wrocil else ('Nowa ekspedycja','\ue72c',None)))
                     s.licz(True)
                 elif co=='licz' and s.m.ob: s.licz(False)
             except Exception as e:
                 open('blad.txt','a',encoding='utf8').write(traceback.format_exc()+'\n');s.q.put(('dym',(f'Coś nie wyszło: {type(e).__name__}','\ue7ba',CZERWIEN)))
+    def zachowaj(s,im,ile=12):
+        """ostatnie widoki tylko na tym komputerze, zeby dalo sie odtworzyc blad"""
+        try:
+            k='dane/ostatnie';os.makedirs(k,exist_ok=True);im.save(f'{k}/{int(time.time()*1000)}.jpg',quality=92)
+            for f in sorted(os.listdir(k))[:-ile]: os.remove(f'{k}/{f}')
+        except Exception: pass
     def rynek(s,w):
         w['szuka']=False
         try:

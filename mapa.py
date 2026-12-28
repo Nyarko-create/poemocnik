@@ -106,14 +106,14 @@ class Mapa:
             s._dodaj('skrzynia',c+na_plask(x,y+dy),zloto=zl)
         s.tlo.append((n,c.copy()));s.sc.append((sc,c.copy()));return dok
     def plan(s,wartosc,ile=5,zasieg=ZASIEG,boss=True):
-        """wartosc(kamien)->(Ex,grozny). Ciag od detonatora, ostatni ladunek nie obejmuje kamienia."""
+        """wartosc(kamien)->(Ex,grozny). Ciag od detonatora; kamien z grozna korona raczej pozniej."""
         det=next((o for o in s.ob if o['typ']=='deto'),None);s.ciag=[]
         if det is None: return []
         cel=[]
         for o in s.ob:
             if o['typ']=='deto' or o.get('poza'): continue
-            if o['typ']=='kamien': w,gr=wartosc(o)
-            elif o['typ']=='boss': w,gr=(30 if boss else -30),False
+            if o['typ']=='kamien': w,gr=wartosc(o);w=min(4*w,w+35) if w>0 else w   # im drozszy kamien, tym wiecej skrzyn jest wart
+            elif o['typ']=='boss': w,gr=(50 if boss else -30),False
             else: w,gr=(14 if o.get('zloto') else 6),False
             cel.append((o['p'],w,gr,o['typ']))
         P=[c[0] for c in cel if c[1]>0];kan=list(P)
@@ -128,12 +128,20 @@ class Mapa:
                 for k in (2,3,4):
                     if q/k<=zasieg: kan+=[a+(b-a)*i/k for i in range(1,k)];break
         if not kan: return []
+        # dojscie do kazdego oplacalnego kamienia i bossa nie moze wypasc przy przerzedzaniu
+        waz=[];D=[c[0] for c in cel if c[1]>15]
+        for x,y in [(det['p'],p) for p in D]+list(itertools.combinations(D,2)):
+            k=int(np.ceil(odl(x,y)/(zasieg*.98)));waz+=[x+(y-x)*i/k for i in range(1,k)] if 1<k<6 else []
         if len(kan)>420: kan=kan[:len(P)]+kan[len(P)::len(kan)//400+1]
+        kan=waz+kan
         kan=np.array(kan);T=np.array([c[0] for c in cel]);W=np.array([c[1] for c in cel],float);gr=np.array([c[2] for c in cel]);kam=np.array([c[3]=='kamien' for c in cel])
         d=np.hypot(kan[:,None,0]-T[None,:,0],(kan[:,None,1]-T[None,:,1])*1.12)
         zas=(d<PR*.88);zas[:,W<0]=(d<PR*1.12)[:,W<0]   # chciane z zapasem, niechciane z marginesem
         kk=np.hypot(kan[:,None,0]-kan[None,:,0],(kan[:,None,1]-kan[None,:,1])*1.12);kd=np.array([odl(k,det['p']) for k in kan])
         st=[(0.,(),np.zeros(len(cel),bool),0.)];naj=(0,())
+        # obietnica: cenny cel, do ktorego starczy jeszcze ladunkow; tylko do wyboru sciezek wartych dalszego liczenia
+        cen=np.nonzero(W>15)[0];hop=np.ceil(np.maximum(d[:,cen]-PR*.88,0)/zasieg)
+        def obiet(j,z,zost): return (W[cen]*((hop[j]<=zost)&~z[cen])*.9**hop[j]).max(initial=0)
         for i in range(ile):
             nowe=[]
             for w,c,z,dl in st:
@@ -141,18 +149,21 @@ class Mapa:
                 for j in np.nonzero(dd<=zasieg)[0]:
                     n=zas[j]&~z
                     if not n.any() and (i==ile-1 or dd[j]<zasieg*.5): continue
-                    q=w+W[n].sum()-(2 if not n.any() else 0)-.05*dd[j]/10-(4*(ile-1-i) if (gr&n).any() else 0);nowe.append((q,c+(j,),z|n,dl+dd[j]))
+                    q=w+W[n].sum()-(2 if not n.any() else 0)-.05*dd[j]/10-(1.5*(ile-1-i) if (gr&n).any() else 0);nowe.append((q,c+(j,),z|n,dl+dd[j]))
             if not nowe: break
             nowe.sort(key=lambda q:-q[0]);u={}
+            if i<ile-1 and len(cen): nowe=sorted(nowe[:6000],key=lambda q:-q[0]-obiet(q[1][-1],q[2],ile-1-i))
             for q in nowe:
                 kl=(q[1][-1],q[2].tobytes())
                 if kl not in u: u[kl]=q
                 if len(u)>=500: break
             st=list(u.values())
             for w,c,z,dl in st:
-                k=w-(12 if (zas[c[-1]]&kam).any() else 0)
+                k=w-(2 if (zas[c[-1]]&kam).any() else 0)
                 if k>naj[0]: naj=(k,c)
-        s.ciag=[kan[j] for j in naj[1]];return s.ciag
+        s.ciag=[kan[j] for j in naj[1]]
+        for o in s.ob: o['trasa']=any(odl(p,o['p'])<PR for p in s.ciag)
+        return s.ciag
     def kopia(s):
         """migawka do rysowania w innym watku"""
         m=Mapa();m.ob=[dict(o) for o in s.ob];m.ciag=list(getattr(s,'ciag',[]));m.tlo=list(s.tlo);return m

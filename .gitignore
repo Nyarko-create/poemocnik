@@ -9,3 +9,4 @@ testy/*
 !testy/_siec.py
 !testy/_kand2.py
 dane/staty.json
+dane/ostatnie/
