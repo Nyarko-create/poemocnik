@@ -68,7 +68,7 @@ def nowa_kopia(czekaj=.5):
 class Okno(tk.Tk):
     def __init__(s):
         super().__init__();s.withdraw();s.title('Poemocnik');s.configure(bg=TLO);s.u=wczytaj();[h.update(szuka=False) for h in s.u['historia']];s.ost=None;s.minsize(860,560);s.geometry(s.na_ekran(s.u['geo']));start(s);s.styl()
-        s.l=lupy.Lupy();s.zbiera=False;s.wagi();s.q=queue.Queue();s.zad=queue.Queue();s.m=M.Mapa();s.c=None;s.wybor={};s.im=None;s.kam=[];s.stan='';s.dym=None;s.wynik=None;s.rodzaj=None;s.sek=None;s.lapie=None;s.watek=0;s.zajete=[];s.nowsza=None
+        s.l=lupy.Lupy();s.zbiera=False;s.wagi();s.q=queue.Queue();s.zad=queue.Queue();s.m=M.Mapa();s.c=None;s.wybor={};s.im=None;s.kam=[];s.stan='';s.dym=None;s.wynik=None;s.skan=None;s.rodzaj=None;s.sek=None;s.lapie=None;s.watek=0;s.zajete=[];s.nowsza=None
         s.parametry();s.buduj('eksp')
         s.protocol('WM_DELETE_WINDOW',s.koniec);s.bind('<Key>',s.nowy_klawisz)
         threading.Thread(target=s.klawisze,daemon=True).start();threading.Thread(target=s.praca,daemon=True).start();s.zad.put(('ceny',False));s.sprawdz_wersje();s.after(40,s.petla);s.after(60000,s.swieze)
@@ -176,7 +176,7 @@ class Okno(tk.Tk):
     # ---------- sekcja: ceny
     def str_ceny(s,p):
         g=s.naglowek(p,'Ceny');Guzik(g,'Odśwież','\ue72c',lambda:s.zad.put(('ceny',True))).pack(side='right')
-        if s.c: tekst(g,f"1 Divine = {s.c['kurs']['divine']:.0f} Ex    {time.strftime('%H:%M',time.localtime(s.c['czas']))}",12,kol=SZARY).pack(side='right',padx=px(16))
+        if s.c and s.c['kurs']: tekst(g,f"1 Divine = {s.c['kurs']['divine']:.0f} Ex    {time.strftime('%H:%M',time.localtime(s.c['czas']))}",12,kol=SZARY).pack(side='right',padx=px(16))
         o,f=s.przewijane(p);o.pack(fill='both',expand=True,padx=px(26),pady=(0,px(20)));s.hist=f;h=s.u['historia']
         if not h:
             e=tk.Frame(f,bg=TLO);e.pack(pady=px(120));ikona(e,'\ue8ec',44,mix(TLO,St.akcent,.75)).pack();tekst(e,'Najedź na przedmiot w grze',17,True).pack(pady=(px(16),px(8)));r=tk.Frame(e,bg=TLO);r.pack();s.klaw(r,'Ctrl+C').pack(side='left');tekst(r,'potem',13,kol=SZARY).pack(side='left',padx=px(8));s.klaw(r,s.u['klawisze']['cena']).pack(side='left');return
@@ -316,19 +316,29 @@ class Okno(tk.Tk):
             d=[q for q in r['rzeczy'] if q['razem']>=10];tekst(K.w,('Bierz albo odłóż: '+d[0]['nazwa']) if d else 'Nic drogiego, możesz losować dalej',12,kol=ZLOTO if d else SZARY,justify='left',wraplength=px(300)).pack(anchor='w');W=()
         w=sum(q['razem'] for q in r['rzeczy'] if q['nazwa'] in W)
         if not r['ritual']: tekst(K.w,f"Waluta {ex(w,k) or '0 Ex'}, reszta {ex(r['suma']-w,k) or '0 Ex'}",12,kol=SZARY).pack(anchor='w')
-        l=[q for q in r['rzeczy'] if q['nazwa'] not in W and q['razem']>=1][:10]
+        l=[q for q in r['rzeczy'] if q['nazwa'] not in W and q['razem']>=1 and not q.get('warianty')][:10]
         if l:
             K=Karta(b);K.pack(fill='x',pady=(0,px(8)));tekst(K.w,'Najcenniejsze',12,kol=SZARY).pack(anchor='w',pady=(0,px(4)))
             for q in l:
                 f=tk.Frame(K.w,bg=KARTA);f.pack(fill='x',pady=px(2));tekst(f,('od ' if q.get('od') else '')+ex(q['razem'],k),13,True,ZIELEN).pack(side='right');tekst(f,(f"{q['ile']} × " if q['ile']>1 else '')+q['nazwa'],12,anchor='w').pack(side='left')
                 if q['obrot']<1500: ikona(f,'\ue7ba',10,ZLOTO).pack(side='right',padx=px(6))
             if any(q['obrot']<1500 for q in l): tekst(K.w,'Znak ostrzeżenia: mały obrót, cena niepewna.',11,kol=SZARY).pack(anchor='w',pady=(px(4),0))
+        b.foto=[]
+        for q in [q for q in r['rzeczy'] if q.get('warianty')]:   # jeden obrazek, dwie runy: decyduje gracz
+            K=Karta(b);K.pack(fill='x',pady=(0,px(8)));f=tk.Frame(K.w,bg=KARTA);f.pack(fill='x',pady=(0,px(4)));m=q['mini'].copy();m.thumbnail((px(36),px(36)));b.foto.append(ImageTk.PhotoImage(m));tk.Label(f,image=b.foto[-1],bg=KARTA,bd=0).pack(side='left',padx=(0,px(8)))
+            tekst(f,(f"{q['ile']} × " if q['ile']>1 else '')+'Jedna z dwóch run',12,True,kol=ZLOTO).pack(anchor='w');tekst(f,'Gra daje im ten sam obrazek',11,kol=SZARY).pack(anchor='w')
+            for v in q['warianty']:
+                f=tk.Frame(K.w,bg=KARTA);f.pack(fill='x',pady=(px(4),0));tekst(f,ex(v['razem'],k) or 'brak ceny',13,True,ZIELEN if v['cena'] else SZARY).pack(side='right')
+                if v['cena'] and v['obrot']<1500: ikona(f,'\ue7ba',10,ZLOTO).pack(side='right',padx=px(6))
+                tekst(f,v['nazwa'],12,anchor='w').pack(side='left');tekst(K.w,f"{v['do']}: {v['daje']}",11,kol=SZARY,justify='left',wraplength=px(300)).pack(anchor='w')
+            if any(v['cena'] and v['obrot']<1500 for v in q['warianty']): tekst(K.w,'Znak ostrzeżenia: mały obrót, cena niepewna.',11,kol=SZARY).pack(anchor='w',pady=(px(4),0))
+            tekst(K.w,f"Najedź, Ctrl+C i {s.u['klawisze']['cena']}, wtedy zobaczysz, którą masz. Do sumy liczę tańszą.",11,kol=SZARY,justify='left',wraplength=px(300)).pack(anchor='w',pady=(px(4),0))
         bc=[q['nazwa'] for q in r['rzeczy'] if q['cena'] is None]
         if r['ritual']: tekst(b,f"Sprzęt sprawdź osobno: Ctrl+C i {s.u['klawisze']['cena']}. Koszt w Tribute zobaczysz po najechaniu.",11,kol=SZARY,justify='left',wraplength=px(340)).pack(anchor='w',padx=px(4))
         elif r['nieznane'] or bc:
             K=Karta(b);K.pack(fill='x');tekst(K.w,f"Bez ceny: {len(r['nieznane'])+len(bc)}. Najedź, Ctrl+C i {s.u['klawisze']['cena']}",12,kol=ZLOTO).pack(anchor='w')
             if bc: tekst(K.w,', '.join(bc),11,kol=SZARY,justify='left',wraplength=px(300)).pack(anchor='w')
-            f=tk.Frame(K.w,bg=KARTA);f.pack(anchor='w',pady=(px(6),0));b.foto=[]
+            f=tk.Frame(K.w,bg=KARTA);f.pack(anchor='w',pady=(px(6),0))
             for m in r['miniatury']: m=m.copy();m.thumbnail((px(36),px(72)));b.foto.append(ImageTk.PhotoImage(m));tk.Label(f,image=b.foto[-1],bg=KARTA,bd=0).pack(side='left',padx=(0,px(5)))
     def sprawdz_wersje(s):
         if not os.environ.get('POEMOCNIK_TEST'): threading.Thread(target=lambda:s.q.put(('wersja',aktualizacja.sprawdz())),daemon=True).start()
@@ -444,6 +454,7 @@ class Okno(tk.Tk):
                 if co=='dym': s.powiadom(*x)
                 elif co=='ceny':
                     if x: s.powiadom('Ceny odświeżone','\ue73e',ZIELEN)
+                    if s.rodzaj=='skan' and s.wynik and s.wynik.winfo_exists() and s.skan: s.skan=y=skrytka.przecen(s.skan,s.c);s.okienko('skan',lambda g,b:s.ok_skan(g,b,y))
                     if s.sek=='ceny': s.sek=None;s.idz('ceny',False)
                 elif co=='zajete':
                     s.zajete=x
@@ -451,9 +462,9 @@ class Okno(tk.Tk):
                 elif co=='auto': s.powiadom('Zapisane' if x[1] else 'Nie udało się zmienić startu','\ue73e' if x[1] else '\ue7ba',ZIELEN if x[1] else CZERWIEN)
                 elif co=='skan':
                     if not x['pol']: s.powiadom('Nie widzę tu przedmiotów. Otwórz skrytkę albo Ritual','\ue7ba',ZLOTO,2500)
-                    else: s.ost=None;s.okienko('skan',lambda g,b:s.ok_skan(g,b,x))
+                    else: s.ost=None;s.skan=x;s.okienko('skan',lambda g,b:s.ok_skan(g,b,x))
                 elif co=='skan+':
-                    if s.rodzaj=='skan' and s.wynik and s.wynik.winfo_exists(): s.okienko('skan',lambda g,b:s.ok_skan(g,b,x))
+                    if s.rodzaj=='skan' and s.wynik and s.wynik.winfo_exists(): s.skan=x;s.okienko('skan',lambda g,b:s.ok_skan(g,b,x))
                 elif co=='wersja':
                     s.nowsza=x
                     if x: s.powiadom(f"Jest nowa wersja {x['wersja']}. Zobacz Ustawienia",'\ue896',ZIELEN,5000)

@@ -124,6 +124,28 @@ def poziom(a,x,y,w,h):
     """napis przylega do prawej krawedzi, wiec czytamy go od konca, na lustrzanym obrazie"""
     g=_jasne(a[y+h-24:y+h,x:x+w])[:,::-1];s=_czytaj(g,{k:_cyfry()[k][:,::-1] for k in 'IVX'},7,3,5,.73,luz=4,dy0=3);r=s[1][::-1];return r if r in RZYM else None
 # ---------- wynik
+# runy, ktorych nie da sie odroznic po obrazku: (do czego, co daje); zrodlo poe2db
+BLIZNIAKI={'Ancient Rune of Blades':('Miecz','20% mniejsza kara do szybkości ruchu w gotowości'),
+ 'Ancient Rune of Dueling':('Puklerz','30% silniejszy efekt parowania'),
+ 'Ancient Rune of Mechanism':('Pułapka','15% szans, że pułapka uzbroi się ponownie'),
+ 'Ancient Rune of the Titan':('Buława dwuręczna','10% szans na wstrząs wtórny po Slamie'),
+ 'Ancient Rune of Splinters':('Łuk','+50% szans na dodatkowy pocisk'),
+ 'Ancient Rune of Extraction':('Sztylet','30% szans na wyciągnięcie dodatkowego Impale')}
+def przecen(r,ceny):
+    """nowe ceny w juz odczytanym oknie, bez nowego zrzutu"""
+    o=[]
+    for q in r['rzeczy']:
+        q=dict(q);g=min((x for n in q['nazwa'].split(' albo ') if (x:=ceny['gielda'].get(n))),default=None)
+        if g: q.update(cena=g[0],razem=g[0]*q['ile'],obrot=g[1]);q.pop('od',None)
+        if q.get('warianty'): q['warianty']=warianty(q['nazwa'],q['ile'],ceny)
+        o.append(q)
+    return dict(r,rzeczy=sorted(o,key=lambda q:-q['razem']),suma=sum(q['razem'] for q in o))
+def warianty(nazwa,ile,ceny):
+    """"A albo B" -> [dict(nazwa,cena,razem,obrot,do,daje)] od najdrozszej; dla zwyklej rzeczy []"""
+    o=[]
+    for n in nazwa.split(' albo ') if ' albo ' in nazwa else []:
+        g=ceny['gielda'].get(n) or (None,0);d=BLIZNIAKI.get(n,('',''));o.append(dict(nazwa=n,cena=g[0],razem=(g[0] or 0)*ile,obrot=g[1],do=d[0],daje=d[1]))
+    return sorted(o,key=lambda q:-q['razem'])
 STOPNIE={None:'',"I":'','II':'Greater ','III':'Perfect '}
 def nazwa(n,r):
     """jeden obrazek, kilka nazw: rozstrzyga poziom z rogu pola -> nazwa albo None"""
@@ -168,4 +190,6 @@ def skanuj(im,ceny,prawa=890):
     for q in o:   # te same rzeczy z kilku pol razem
         if q['nazwa'] in s: s[q['nazwa']]['ile']+=q['ile'];s[q['nazwa']]['razem']+=q['razem']
         else: s[q['nazwa']]=dict(q)
+    for q in s.values():
+        if v:=warianty(q['nazwa'],q['ile'],ceny): q['warianty']=v;q['mini']=n.crop((q['x'],q['y'],q['x']+69,q['y']+69))
     return dict(ritual=bool(R),obraz=n,rzeczy=sorted(s.values(),key=lambda q:-q['razem']),nieznane=z,pol=len(o)+len(z),suma=sum(q['razem'] for q in o),miniatury=[n.crop((x,y,x+w,y+h)) for x,y,w,h in z[:8]])

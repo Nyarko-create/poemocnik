@@ -26,6 +26,7 @@ Po F7, F9 i F10 wynik pojawia się w małym okienku nad grą. Zostaje, dopóki g
 - Kolory skrzyń na mapce: szary to biała, niebieski to niebieska, złoty to żółta. Plan najchętniej idzie po żółte.
 - Plan omija ściany, skały i łódki widoczne na minimapie (fioletowe kropki na mapce).
 - Na mapce lewy klik dodaje skrzynię albo wyłącza i włącza znak, a prawy klik dodaje bossa.
+- Ceny z giełdy odświeżają się same co 30 minut, w tle: ekspedycja, skrytka, Ritual, runy. Otwarte okno skrytki przelicza się od razu, a plan ekspedycji przy następnym F9, żeby nie zmienił się w trakcie stawiania.
 - Waystone.y i rzadkie przedmioty program porównuje z ofertami na oficjalnym rynku. To ceny wystawienia, a nie sprzedaży.
 
 ## Waystone'y
@@ -35,7 +36,7 @@ Ctrl+C na mapie i F10: oprócz ceny zobaczysz „Możesz wchodzić”, „Ostro�
 Otwórz okno nagród i wciśnij F7. Program wskaże najcenniejszą rzecz z ceną na giełdzie. Kosztu w Tribute nie widać na ekranie bez najechania, więc porównaj go sam. Sprzęt sprawdź przez Ctrl+C i F10.
 
 ## Skrytka
-F7 czyta tylko otwartą zakładkę. Sprawdzone na zakładce z walutami. Trzy pary Ancient Rune mają ten sam obrazek, wtedy widać obie nazwy i niższą cenę. Sprzęt i przedmioty bez ceny pokazuje osobno, wtedy użyj Ctrl+C i F10.
+F7 czyta tylko otwartą zakładkę. Sprawdzone na zakładce z walutami. Trzy pary Ancient Rune mają ten sam obrazek, wtedy program pokazuje obie: cenę, działanie i do czego pasują. Do sumy liczy tańszą. Ctrl+C i F10 na runie mówi, którą masz. Sprzęt i przedmioty bez ceny pokazuje osobno, wtedy użyj Ctrl+C i F10.
 
 ## Aktualizacje
 Przy starcie program pyta GitHuba o nową wersję. Zaktualizujesz ją przyciskiem w Ustawieniach, bez Twojej zgody nic się nie pobiera. Ustawienia i łupy zostają.

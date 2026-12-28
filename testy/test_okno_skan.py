@@ -12,8 +12,13 @@ def foto(o,n):
     o.update();h=P.ui.uchwyt(o);a,b,c,d=win32gui.GetWindowRect(h);W,H=c-a,d-b;dc=win32ui.CreateDCFromHandle(win32gui.GetWindowDC(h));m=dc.CreateCompatibleDC();bm=win32ui.CreateBitmap();bm.CreateCompatibleBitmap(dc,W,H);m.SelectObject(bm);ctypes.windll.user32.PrintWindow(h,m.GetSafeHdc(),2);Image.frombuffer('RGB',(W,H),bm.GetBitmapBits(True),'raw','BGRX',0,1).save(f'testy/_o_{n}.png')
 w.u['postac']='lich';RIT=Image.open('testy/stash/1798461592.png').convert('RGB');RIT.paste(Image.open('testy/ritual/okno.png'),(1255,120));WAY='Item Class: Waystones\nRarity: Rare\nGhost Navigation\nWaystone (Tier 10)\n--------\nRevives Available: 1\nWaystone Drop Chance: +60%\nItem Rarity: +22%\n--------\n-5% maximum Player Resistances\nMonsters deal 16% of Damage as Extra Chaos\nPlayers are periodically Cursed with Enfeeble\n'
 import time
-K=[('skan',lambda:w.zad.put(('skan',Image.open('testy/stash/1798461592.png').convert('RGB')))),('way',lambda:w.zad.put(('cena',WAY))),('ritual',lambda:w.zad.put(('skan',RIT)))]
+import skrytka,ikonki
+F={x[0]:x[1] for x in ikonki.pobierz()};BL=Image.open('testy/stash/1798461592.png').convert('RGB');pp=[p for p in skrytka.pola(skrytka.np.asarray(BL.crop((0,0,890,1100)))) if max(p[2:])<80]
+for p,n in zip(pp,('Ancient Rune of Splinters','Ancient Rune of the Titan')): i=Image.open(os.path.join(ikonki.KAT,F[n])).convert('RGBA').resize((70,70));c=Image.new('RGB',(66,66),(10,10,48));BL.paste(c,(p[0]+2,p[1]+2));BL.paste(i,(p[0],p[1]),i)
+K=[('runy',lambda:w.zad.put(('skan',BL))),('skan',lambda:w.zad.put(('skan',Image.open('testy/stash/1798461592.png').convert('RGB')))),('way',lambda:w.zad.put(('cena',WAY))),('ritual',lambda:w.zad.put(('skan',RIT)))]
 def krok(i=0):
+    if i==len(K) and not hasattr(w,'spr'):   # nowe ceny przy otwartym oknie
+        w.spr=1;w.c={**w.c,'gielda':{**w.c['gielda'],'An Audience with the King':[777,9999]}};st=w.wynik;w.q.put(('ceny',False));w.after(500,lambda:(print('nowa cena w oknie',w.skan['rzeczy'][0]['razem']==777 and w.wynik is not None),krok(i)));return
     if i==len(K): w.idz('ust');w.after(700,lambda:(foto(w,'ust'),w.koniec()));return
     if w.wynik and w.wynik.winfo_exists(): w.wynik.destroy()
     w.wynik=None;K[i][1]();czekaj(i,time.time())
