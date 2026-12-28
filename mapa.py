@@ -74,7 +74,7 @@ def dopasuj(A,B,k=3):
     return o
 
 class Mapa:
-    def __init__(s): s.ob=[];s.tlo=[];s.sc=[];s.srodek=np.zeros(2);s.nr=0
+    def __init__(s): s.ob=[];s.tlo=[];s.sc=[];s.srodek=np.zeros(2);s.nr=0;s.stara=None;s.wrocil=False
     def _dodaj(s,typ,p,**k):
         prog={'skrzynia':4.5,'kamien':6,'boss':6,'deto':8}[typ]
         for o in s.ob:
@@ -84,28 +84,17 @@ class Mapa:
         o=dict(typ=typ,p=np.array(p,float),**k);s.ob.append(o);return o
     def widok(s,im,pan=None):
         """dodaje jeden zrzut; zwraca True, gdy udalo sie go dokleic do poprzednich"""
-        n=S.norm(im).convert('RGB');sc=sciany(n);ik=minimapa(n);pan=S.panele(im) if pan is None else pan;sk=skrzynie(n);dok=True
+        n=S.norm(im).convert('RGB');sc=sciany(n);ik=minimapa(n);pan=S.panele(im) if pan is None else pan;sk=skrzynie(n);dok=True;s.wrocil=False
         if s.ob:
-            st=[(o['typ'],o['p']) for o in s.ob if o['typ']!='skrzynia'];best=(0,None)
-            rs={tuple(o['p']):o['runy'] for o in s.ob if o.get('runy')};ri={}   # runy rozrozniaja kamienie
-            for q in pan:
-                pp=na_plask(q['x'],q['y']+100)
-                for t,u,v in ik:
-                    if t=='kamien' and np.hypot(*(pp-[u,v]))<7: ri[(u,v)]=q['runy']
-            for t,u,v in ik:
-                for t2,p in st:
-                    if t!=t2: continue
-                    r1,r2=ri.get((u,v)),rs.get(tuple(p))
-                    if r1 and r2 and r1!=r2: continue
-                    d=p-[u,v];g=sum(any(a==b and np.hypot(*(q-d-[x,y]))<3 for b,q in st)*(1.6 if a!='kamien' else 1) for a,x,y in ik)-.004*np.hypot(*(d-s.srodek))
-                    if r1 and r2: g+=1
-                    if g>best[0]: best=(g,d)
-            wz=max(((w,c0+[dx,dy]) for q,c0 in s.sc[-6:] for w,dx,dy in dopasuj(q,sc,1)),key=lambda q:q[0]);s.pewnosc=wz[0]
-            if wz[0]>1.05: best=(9,wz[1])
-            if best[1] is None or best[0]<.8: s.__init__();dok=False
-            else:
-                s.srodek=np.array(best[1],float)
-                par=[p-[u,v] for t,u,v in ik for t2,p in st if t==t2 and np.hypot(*(p-best[1]-[u,v]))<3];s.srodek=np.mean(par,0) if par else s.srodek
+            # decyduja tylko sciany z minimapy: ikony i kamienie w roznych ekspedycjach czesto wygladaja tak samo
+            naj=lambda w:max(((w_,c0+[dx,dy]) for q,c0 in w for w_,dx,dy in dopasuj(q,sc,1)),key=lambda q:q[0],default=(0,None))
+            wz=naj(s.sc[-6:]);s.pewnosc=wz[0]
+            if wz[0]<=1.05:
+                dok=False;st=s.stara;ob=(s.ob,s.tlo,s.sc,s.nr);wz=naj(st[2][-6:]) if st else (0,None)
+                if wz[0]>1.05: s.ob,s.tlo,s.sc,s.nr=st;s.stara=ob;s.wrocil=True   # gracz wrocil do poprzedniej czesci
+                else: s.__init__();s.stara=ob
+            if wz[0]>1.05:
+                d=np.array(wz[1],float);par=[o['p']-[u,v] for t,u,v in ik for o in s.ob if t==o['typ']!='skrzynia' and np.hypot(*(o['p']-d-[u,v]))<3];s.srodek=np.mean(par,0) if par else d
         c=s.srodek;s.nr+=1
         for t,u,v in ik: s._dodaj(t,c+[u,v])
         for q in pan:

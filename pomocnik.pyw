@@ -274,7 +274,7 @@ class Okno(tk.Tk):
                     if w and w.get('szuka'): threading.Thread(target=s.rynek,args=(dict(w),),daemon=True).start()
                 elif co=='widok':
                     mial=bool(s.m.ob);dok=s.m.widok(x)
-                    if mial and not dok: s.wybor={};s.q.put(('dym',('Widok nie pasuje, zaczynam od nowa','\ue7ba',ZLOTO)))
+                    if mial and not dok: s.wybor={};s.q.put(('dym',('Wracam do poprzedniej mapki','\ue72c',None) if s.m.wrocil else ('Nowa ekspedycja','\ue72c',None)))
                     s.licz(True)
                 elif co=='licz' and s.m.ob: s.licz(False)
             except Exception as e:
