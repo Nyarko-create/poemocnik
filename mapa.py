@@ -1,0 +1,196 @@
+"""Mapka ekspedycji: polozenie z minimapy i ekranu, skladanie kilku widokow, plan ladunkow jednym ciagiem.
+Jednostka = 1 px minimapy przy zrzucie o wysokosci 656. Gracz stoi zawsze w srodku minimapy."""
+import os,json,itertools
+import numpy as np
+from PIL import Image,ImageDraw,ImageFont
+from scipy.ndimage import maximum_filter
+import silnik as S,siec
+from scipy.ndimage import zoom
+D=S.D;GR=(1481.5,86.3)
+_h=json.load(open(os.path.join(D,'hom.json')));H=np.array([[_h[0],_h[1],_h[2]],[_h[3],_h[4],_h[5]],[_h[6],_h[7],1]]);HI=np.linalg.inv(H)
+IK=np.load(os.path.join(D,'ikony.npz'));ZN=np.load(os.path.join(D,'znaki.npz')) if os.path.exists(os.path.join(D,'znaki.npz')) else None
+PR=12.6      # promien wybuchu
+ZASIEG=42.   # najdluzszy sprawdzony odstep ladunkow
+def na_plask(x,y): q=HI@[x,y,1];return (q[:2]/q[2])
+def na_ekran(u,v): q=H@[u,v,1];return (q[:2]/q[2])
+def odl(a,b): return float(np.hypot(a[0]-b[0],(a[1]-b[1])*1.12))
+
+def minimapa(n):
+    """[(typ,u,v)] wzgledem gracza; ikony przyklejone do krawedzi sa pominiete"""
+    a=np.asarray(n,np.float32)[0:180,1385:1568];C={k:sum(S.ncc(a[...,i],IK[k][...,i]) for i in range(3))/3 for k in IK.files};o=[]
+    nieb=(a[...,2]>140)&(a[...,2]-a[...,0]>15);nb=S.fftconvolve(nieb.astype(float),np.ones((11,11)),'same')/121
+    m=np.maximum(C['kamien'],C['boss']);mx=(m==maximum_filter(m,9))&(m>.62)&(nb>.25)
+    for y,x in zip(*np.nonzero(mx)):
+        u,v=x+1385-GR[0],y-GR[1]
+        if abs(u)>67 or v<-68 or v>66: continue
+        w=lambda k:C[k][max(0,y-1):y+2,max(0,x-1):x+2].max();r=w('boss')-w('kamien')
+        if r>.06: o.append(('boss',u,v))
+        elif r<-.08 and (m[y,x]>.72 or r<-.15): o.append(('kamien',u,v))
+    d=C['deto'];mx=(d==maximum_filter(d,9))&(d>.8)
+    q=[(d[y,x],x+1385-GR[0],y-GR[1]) for y,x in zip(*np.nonzero(mx))];q=[z for z in q if abs(z[1])<=67 and -68<=z[2]<=66]
+    if q: _,u,v=max(q);o.append(('deto',u,v))
+    c=S.ncc(S.szary(n),DET);y,x=np.unravel_index(c.argmax(),c.shape)   # podpis DETONATOR na ekranie jest pewniejszy
+    if c[y,x]>.54: o=[t for t in o if t[0]!='deto']+[('deto',*na_plask(x+8,y+75))]
+    return o
+KL=np.load(os.path.join(D,'skrzynia.npz')) if os.path.exists(os.path.join(D,'skrzynia.npz')) else None
+DET=np.load(os.path.join(D,'detonator.npy'))
+def cechy(a,x,y,dy):
+    r=17 if dy>50 else 11;yy=np.clip(np.linspace(y-r,y+r,15).round().astype(int),0,a.shape[0]-1);xx=np.clip(np.linspace(x-r,x+r,15).round().astype(int),0,a.shape[1]-1)
+    p=a[np.ix_(yy,xx)];g=p.mean(2);z=((g-g.mean())/(g.std()+4)).ravel();j=p.reshape(-1,3)[g.ravel()>=np.percentile(g,85)].mean(0)
+    return np.r_[z,[(j[2]-j[0])/60,(j[1]-(j[0]+j[2])/2)/30,j.max()/80,np.log(g.std()+1)]*np.array(2.)]
+_b=zoom(ZN['duzy'],21/27,order=1)[:21,:21];WZ=[ZN['maly'],(_b-_b.mean())/_b.std(),ZN['duzy']]
+def widoczne(x,y): return 0<=x<1385 and 0<=y<650 and not(y>500 and(x<310 or x>1160)) and not(y<56 and x<110) and not(y<105 and x<48)
+def skrzynie(n,prog=0.):
+    """[(wynik,x,y,ile_w_dol_do_ziemi,zloty)]: szybkie sito po ksztalcie, potem siec"""
+    ng=S.szary(n);a=np.asarray(n);C=[]
+    for w in WZ:
+        r=w.shape[0]//2;yy,xx=np.mgrid[-r:r+1,-r:r+1];C.append(S.ncc(ng,w,np.hypot(yy,xx)<=r+.5))
+    m=np.max(C,0);p=np.pad(a,((18,18),(18,18),(0,0)))
+    q=[(int(x),int(y)) for y,x in zip(*np.nonzero((m==maximum_filter(m,11))&(m>.40))) if widoczne(x,y)]
+    if not q: return []
+    w=siec.ocen(np.stack([p[y:y+36,x:x+36] for x,y in q]));z=[]
+    for i in np.argsort(-w):
+        if w[i]<=prog: break
+        x,y=q[i]
+        if any(np.hypot(x-t[1],y-t[2])<22 for t in z): continue
+        duzy=C[2][max(0,y-3):y+4,max(0,x-3):x+4].max()>C[0][max(0,y-3):y+4,max(0,x-3):x+4].max()
+        k=a[max(0,y-9):y+10,max(0,x-9):x+10].reshape(-1,3).astype(float);j=k[k.max(1)>=np.percentile(k.max(1),88)].mean(0)
+        z.append((float(w[i]),x,y,72 if duzy else 36,bool(j[0]-j[2]>45)))
+    return z
+
+_kr=lambda a,b:S.fftconvolve(a,b[::-1,::-1],'full')
+def sciany(n):
+    a=np.asarray(n,np.float32)[4:169,1400:1564];g=a.mean(2);m=np.ones(g.shape)
+    m[79:86,78:86]=0   # znacznik gracza
+    l=((a[...,2]>125)&(a[...,0]>95)&(a[...,2]-a[...,1]>15)&(a[...,0]>=a[...,1]-8)).astype(float);l=maximum_filter(l,3)
+    return g,m,l
+def dopasuj(A,B,k=3):
+    """przesuniecie minimapy B wzgledem A po ksztalcie scian -> [(wynik,dx,dy)]"""
+    g1,m1,l1=A;g2,m2,l2=B;n=np.maximum(_kr(m1,m2),1);s1,s2=_kr(g1*m1,m2),_kr(m1,g2*m2)
+    v1=_kr(g1*g1*m1,m2)-s1**2/n;v2=_kr(m1,g2*g2*m2)-s2**2/n;c=(_kr(g1*m1,g2*m2)-s1*s2/n)/np.sqrt(np.maximum(v1,n*60)*np.maximum(v2,n*60))
+    a,b=_kr(l1,m2),_kr(m1,l2);d=_kr(l1,l2)/np.sqrt(np.maximum(a,40)*np.maximum(b,40));w=np.where(n>3500,c+d,-9);h,q=g2.shape;o=[]
+    for _ in range(k):
+        y,x=np.unravel_index(w.argmax(),w.shape);o.append((float(w[y,x]),int(x)-q+1,int(y)-h+1));w[max(0,y-6):y+7,max(0,x-6):x+7]=-9
+    return o
+
+class Mapa:
+    def __init__(s): s.ob=[];s.tlo=[];s.sc=[];s.srodek=np.zeros(2);s.nr=0
+    def _dodaj(s,typ,p,**k):
+        prog={'skrzynia':4.5,'kamien':6,'boss':6,'deto':8}[typ]
+        for o in s.ob:
+            if o['typ']==typ and np.hypot(*(o['p']-p))<prog:
+                if k.get('runy') and not o.get('runy') : o.update(k)
+                return o
+        o=dict(typ=typ,p=np.array(p,float),**k);s.ob.append(o);return o
+    def widok(s,im,pan=None):
+        """dodaje jeden zrzut; zwraca True, gdy udalo sie go dokleic do poprzednich"""
+        n=S.norm(im).convert('RGB');sc=sciany(n);ik=minimapa(n);pan=S.panele(im) if pan is None else pan;sk=skrzynie(n);dok=True
+        if s.ob:
+            st=[(o['typ'],o['p']) for o in s.ob if o['typ']!='skrzynia'];best=(0,None)
+            rs={tuple(o['p']):o['runy'] for o in s.ob if o.get('runy')};ri={}   # runy rozrozniaja kamienie
+            for q in pan:
+                pp=na_plask(q['x'],q['y']+100)
+                for t,u,v in ik:
+                    if t=='kamien' and np.hypot(*(pp-[u,v]))<7: ri[(u,v)]=q['runy']
+            for t,u,v in ik:
+                for t2,p in st:
+                    if t!=t2: continue
+                    r1,r2=ri.get((u,v)),rs.get(tuple(p))
+                    if r1 and r2 and r1!=r2: continue
+                    d=p-[u,v];g=sum(any(a==b and np.hypot(*(q-d-[x,y]))<3 for b,q in st)*(1.6 if a!='kamien' else 1) for a,x,y in ik)-.004*np.hypot(*(d-s.srodek))
+                    if r1 and r2: g+=1
+                    if g>best[0]: best=(g,d)
+            wz=max(((w,c0+[dx,dy]) for q,c0 in s.sc[-6:] for w,dx,dy in dopasuj(q,sc,1)),key=lambda q:q[0]);s.pewnosc=wz[0]
+            if wz[0]>1.05: best=(9,wz[1])
+            if best[1] is None or best[0]<.8: s.__init__();dok=False
+            else:
+                s.srodek=np.array(best[1],float)
+                par=[p-[u,v] for t,u,v in ik for t2,p in st if t==t2 and np.hypot(*(p-best[1]-[u,v]))<3];s.srodek=np.mean(par,0) if par else s.srodek
+        c=s.srodek;s.nr+=1
+        for t,u,v in ik: s._dodaj(t,c+[u,v])
+        for q in pan:
+            p=na_plask(q['x'],q['y']+100);kam=[o for o in s.ob if o['typ']=='kamien' and np.hypot(*(o['p']-c-p))<7]
+            o=min(kam,key=lambda o:np.hypot(*(o['p']-c-p))) if kam else s._dodaj('kamien',c+p)
+            o.update(runy=q['runy'],korona=q['korona'])
+        for w,x,y,dy,zl in sk:
+            if any(abs(x-q['x'])<30*len(q['runy']) and abs(y-q['y'])<20 for q in pan): continue
+            s._dodaj('skrzynia',c+na_plask(x,y+dy),zloto=zl)
+        s.tlo.append((n,c.copy()));s.sc.append((sc,c.copy()));return dok
+    def plan(s,wartosc,ile=5,zasieg=ZASIEG,boss=True):
+        """wartosc(kamien)->(Ex,grozny). Ciag od detonatora, ostatni ladunek nie obejmuje kamienia."""
+        det=next((o for o in s.ob if o['typ']=='deto'),None);s.ciag=[]
+        if det is None: return []
+        cel=[]
+        for o in s.ob:
+            if o['typ']=='deto' or o.get('poza'): continue
+            if o['typ']=='kamien': w,gr=wartosc(o)
+            elif o['typ']=='boss': w,gr=(30 if boss else -30),False
+            else: w,gr=(14 if o.get('zloto') else 6),False
+            cel.append((o['p'],w,gr,o['typ']))
+        P=[c[0] for c in cel if c[1]>0];kan=list(P)
+        kan+=[(a+b)/2 for a,b in itertools.combinations(P,2) if odl(a,b)<2*PR*.88]
+        kan+=[(a+b+c)/3 for a,b,c in itertools.combinations(P,3) if max(odl(a,b),odl(b,c),odl(a,c))<2*PR*.88]
+        # przesuniecia wokol pojedynczych celow, zeby ominac niechciany kamien albo skrocic skok
+        kan+=[p+[8*np.cos(t),7*np.sin(t)] for p in P for t in np.arange(0,6.28,.785)]
+        # punkty posrednie: skok do dalekiego celu przez puste miejsce
+        for a,b in itertools.combinations([det['p']]+P,2):
+            q=odl(a,b)
+            if zasieg*.7<q<zasieg*3.6:
+                for k in (2,3,4):
+                    if q/k<=zasieg: kan+=[a+(b-a)*i/k for i in range(1,k)];break
+        if not kan: return []
+        if len(kan)>420: kan=kan[:len(P)]+kan[len(P)::len(kan)//400+1]
+        kan=np.array(kan);T=np.array([c[0] for c in cel]);W=np.array([c[1] for c in cel],float);gr=np.array([c[2] for c in cel]);kam=np.array([c[3]=='kamien' for c in cel])
+        d=np.hypot(kan[:,None,0]-T[None,:,0],(kan[:,None,1]-T[None,:,1])*1.12)
+        zas=(d<PR*.88);zas[:,W<0]=(d<PR*1.12)[:,W<0]   # chciane z zapasem, niechciane z marginesem
+        kk=np.hypot(kan[:,None,0]-kan[None,:,0],(kan[:,None,1]-kan[None,:,1])*1.12);kd=np.array([odl(k,det['p']) for k in kan])
+        st=[(0.,(),np.zeros(len(cel),bool),0.)];naj=(0,())
+        for i in range(ile):
+            nowe=[]
+            for w,c,z,dl in st:
+                dd=kd if not c else kk[c[-1]]
+                for j in np.nonzero(dd<=zasieg)[0]:
+                    n=zas[j]&~z
+                    if not n.any() and (i==ile-1 or dd[j]<zasieg*.5): continue
+                    q=w+W[n].sum()-(2 if not n.any() else 0)-.05*dd[j]/10-(4*(ile-1-i) if (gr&n).any() else 0);nowe.append((q,c+(j,),z|n,dl+dd[j]))
+            if not nowe: break
+            nowe.sort(key=lambda q:-q[0]);u={}
+            for q in nowe:
+                kl=(q[1][-1],q[2].tobytes())
+                if kl not in u: u[kl]=q
+                if len(u)>=500: break
+            st=list(u.values())
+            for w,c,z,dl in st:
+                k=w-(12 if (zas[c[-1]]&kam).any() else 0)
+                if k>naj[0]: naj=(k,c)
+        s.ciag=[kan[j] for j in naj[1]];return s.ciag
+    def kopia(s):
+        """migawka do rysowania w innym watku"""
+        m=Mapa();m.ob=[dict(o) for o in s.ob];m.ciag=list(getattr(s,'ciag',[]));m.tlo=list(s.tlo);return m
+    def rysuj(s,mw=1300,mh=900,skala=11.,zn=1.):
+        pk=[o['p'] for o in s.ob]+list(getattr(s,'ciag',[]))
+        if not pk: return None
+        a=np.array(pk);l,g=a.min(0)-[17,20];r,b=a.max(0)+[17,17];skala=min(skala,mw/(r-l),mh/(b-g))
+        # wypelnij cale miejsce, zamiast zostawiac puste pasy
+        dx,dy=max(0,min(mw/skala-(r-l),(r-l)*.6)),max(0,min(mh/skala-(b-g),(b-g)*.6));l,r,g,b=l-dx/2,r+dx/2,g-dy/2,b+dy/2;w,h=int((r-l)*skala),int((b-g)*skala)
+        im=Image.new('RGB',(w,h),(26,24,30))
+        for n,c in s.tlo:
+            M=H@np.array([[1/skala,0,l-c[0]],[0,1/skala,g-c[1]],[0,0,1]]);M=M/M[2,2]
+            q=n.convert('RGBA');A=Image.new('L',n.size,0);dd=ImageDraw.Draw(A);dd.rectangle((0,30,1384,500),fill=255);dd.rectangle((312,500,1158,640),fill=255);dd.rectangle((0,0,115,100),fill=0);q.putalpha(A)
+            z=q.transform((w,h),Image.PERSPECTIVE,M.ravel()[:8],Image.BILINEAR);im.paste(Image.eval(z.convert('RGB'),lambda v:int(v*.72)),(0,0),z.getchannel('A'))
+        d=ImageDraw.Draw(im,'RGBA');f=lambda n:ImageFont.truetype('seguisb.ttf',max(9,round(n*zn)));X=lambda p:((p[0]-l)*skala,(p[1]-g)*skala)
+        t=lambda q,x,k='white',n=17,an='mm':d.text(q,x,fill=k,font=f(n),anchor=an,stroke_width=max(2,round(3*zn)),stroke_fill='black')
+        ci=getattr(s,'ciag',[]);rx,ry=PR*skala,PR/1.12*skala;det=next((o for o in s.ob if o['typ']=='deto'),None)
+        for p in ci: q=X(p);d.ellipse((q[0]-rx,q[1]-ry,q[0]+rx,q[1]+ry),fill=(255,90,40,55),outline=(255,130,60),width=3)
+        if ci and det is not None:
+            L=[X(det['p'])]+[X(p) for p in ci];d.line(L,fill=(255,205,0),width=max(3,round(5*zn)))
+        nr=0
+        for o in s.ob:
+            q=X(o['p'])
+            if o.get('poza'): d.ellipse((q[0]-9*zn,q[1]-9*zn,q[0]+9*zn,q[1]+9*zn),fill=(70,70,70),outline=(150,150,150),width=2);t(q,'–',(180,180,180),13);continue
+            if o['typ']=='skrzynia': d.rectangle((q[0]-10*zn,q[1]-10*zn,q[0]+10*zn,q[1]+10*zn),fill=(200,150,0) if o.get('zloto') else (60,60,95),outline='white',width=2);t(q,'S',n=13)
+            elif o['typ']=='boss': d.ellipse((q[0]-16*zn,q[1]-16*zn,q[0]+16*zn,q[1]+16*zn),fill=(140,50,200),outline='white',width=3);t(q,'X');t((q[0],q[1]+27*zn),'BOSS',(220,150,255),15)
+            elif o['typ']=='deto': d.rectangle((q[0]-12*zn,q[1]-12*zn,q[0]+12*zn,q[1]+12*zn),fill=(230,150,0),outline='white',width=3);t((q[0],q[1]+24*zn),'DETONATOR',(255,205,0),14)
+            else: d.polygon([(q[0],q[1]-18*zn),(q[0]+16*zn,q[1]),(q[0],q[1]+18*zn),(q[0]-16*zn,q[1])],fill=o.get('kolor',(110,110,110)),outline='white',width=3);t(q,o.get('litera','?'));t((q[0],q[1]-30*zn),o.get('opis',''),(130,255,160) if o.get('dobry') else 'white',14)
+        for i,p in enumerate(ci,1): q=X(p);d.ellipse((q[0]-16*zn,q[1]-16*zn,q[0]+16*zn,q[1]+16*zn),fill=(215,30,30),outline='white',width=3);d.text(q,str(i),fill='white',font=f(20),anchor='mm')
+        s.uklad=(l,g,skala);return im

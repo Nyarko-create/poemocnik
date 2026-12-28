@@ -1,0 +1,10 @@
+__pycache__/
+blad.txt
+dane/ceny.json
+dane/ustawienia.json*
+dane/kombinacje-poe2db.html
+testy/*
+!testy/test_*.py
+!testy/ucz_siec.py
+!testy/_siec.py
+!testy/_kand2.py

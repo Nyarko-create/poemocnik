@@ -1,0 +1,73 @@
+"""Cena przedmiotu ze skopiowanego opisu (Ctrl+C w grze). Tekst jest tylko czytany, nigdzie nie wysylany."""
+import re,json,urllib.parse
+from ceny import LIGA
+# statystyki, ktore podnosza cene; id ze strony handlu
+STATY=[(r'\+(\d+)[^%\n]*to Level of all Spell Skills','explicit.stat_124131830','poziom wszystkich czarów'),
+(r'\+(\d+)[^%\n]*% to all Elemental Resistances','explicit.stat_2901986750','wszystkie odporności'),
+(r'\+(\d+)[^%\n]*% to Fire Resistance','explicit.stat_3372524247','ogień'),(r'\+(\d+)[^%\n]*% to Cold Resistance','explicit.stat_4220027924','zimno'),
+(r'\+(\d+)[^%\n]*% to Lightning Resistance','explicit.stat_1671376347','błyskawice'),(r'\+(\d+)[^%\n]*% to Chaos Resistance','explicit.stat_2923486259','chaos'),
+(r'(\d+)[^%\n]*% increased Cast Speed','explicit.stat_2891184298','Cast Speed'),(r'(\d+)[^%\n]*% increased Spell Damage','explicit.stat_2974417149','Spell Damage'),
+(r'\+(\d+)[^%\n]*to maximum Life','explicit.stat_3299347043','życie'),(r'\+(\d+)[^%\n]*to maximum Mana','explicit.stat_1050105434','mana'),
+(r'\+(\d+)[^%\n]*to Spirit','explicit.stat_3981240776','Spirit'),(r'\+(\d+)[^%\n]*to maximum Energy Shield','explicit.stat_3489782002','Energy Shield'),
+(r'(\d+)[^%\n]*% increased maximum Energy Shield','explicit.stat_2482852589','% Energy Shield')]
+KLASY={'Rings':'accessory.ring','Amulets':'accessory.amulet','Belts':'accessory.belt','Body Armours':'armour.chest','Gloves':'armour.gloves','Boots':'armour.boots','Helmets':'armour.helmet','Shields':'armour.shield','Foci':'armour.focus','Staves':'weapon.staff','Wands':'weapon.wand'}
+def link(q): return f'https://www.pathofexile.com/trade2/search/poe2/{urllib.parse.quote(LIGA)}?q='+urllib.parse.quote(json.dumps(q,separators=(',',':')))
+def _zap(typ=None,nazwa=None,kat=None,rzad=None,staty=()):
+    q={'status':{'option':'securable'},'stats':[{'type':'and','filters':[{'id':i,'value':{'min':m}} for i,m in staty]}],'filters':{}}
+    if typ: q['type']=typ
+    if nazwa: q['name']=nazwa
+    tf={}
+    if kat: tf['category']={'option':kat}
+    if rzad: tf['rarity']={'option':rzad}
+    if tf: q['filters']['type_filters']={'filters':tf}
+    return link({'query':q,'sort':{'price':'asc'}})
+def czytaj(t):
+    t=t.replace('\r','');l=[x.strip() for x in t.split('\n') if x.strip()]
+    if not l or not l[0].startswith('Item Class:'): return None
+    g=lambda k:next((x.split(':',1)[1].strip() for x in l if x.startswith(k+':')),'')
+    i=next((n for n,x in enumerate(l) if x.startswith('Rarity:')),0);nag=[]
+    for x in l[i+1:]:
+        if x.startswith('---'): break
+        nag.append(x)
+    st=re.match(r'([\d,.\s]+)/',g('Stack Size'));ile=int(re.sub(r'\D','',st[1])) if st else 1
+    return dict(klasa=g('Item Class'),rzad=g('Rarity'),nazwa=nag[0] if nag else '?',baza=nag[1] if len(nag)>1 else (nag[0] if nag else ''),ile=ile,tekst=t,nieznany='Unidentified' in t)
+def wycen(t,c):
+    """-> dict(tytul, cena, razem, opis, link) albo None"""
+    p=czytaj(t)
+    if not p: return None
+    n=p['nazwa'];g=c['gielda'].get(n)
+    if g:
+        o='Sprzedasz na Currency Exchange u Ange.'
+        if g[1]<1500: o+=' Mały obrót, cena niepewna.'
+        return dict(tytul=n,cena=g[0],razem=g[0]*p['ile'],ile=p['ile'],opis=o,link=None)
+    if p['rzad']=='Unique':
+        w=[u for u in c['unikaty'] if u[0]==n and u[1]==p['baza']] or [u for u in c['unikaty'] if u[0]==n]
+        if p['nieznany'] or not w:
+            w=[u for u in c['unikaty'] if u[1]==p['baza'].replace('Superior ','') or u[1]==n]
+            if w: return dict(tytul=f'Niezidentyfikowany unikat: {n}',cena=None,razem=None,ile=1,opis='Możliwe: '+', '.join(f'{u[0]} {u[3]:g} Ex' for u in sorted(w,key=lambda u:-u[3])[:5]),link=None)
+            return dict(tytul=n,cena=None,razem=None,ile=1,opis='Brak w poe.ninja, sprawdź na rynku.',link=_zap(p['baza'],n))
+        w.sort(key=lambda u:u[3]);x=w[0]
+        return dict(tytul=n,cena=x[3],razem=x[3],ile=1,opis=f'Ofert: {x[4]}.'+(' Tani, oddaj handlarzowi.' if x[3]<=1.5 else ' Merchant\'s Tab, sprawdź jeszcze statystyki.')+(f' Są warianty do {w[-1][3]:g} Ex.' if len(w)>1 and w[-1][3]>x[3]*1.5 else ''),link=_zap(p['baza'],n))
+    m=re.search(r'(\w+ Tablet)\b',n+' '+p['baza']) if 'Tablet' in p['klasa'] or 'Tablet' in p['baza'] else None
+    if m:
+        w=[u for u in c['unikaty'] if u[0]==m[1]];uz=re.search(r'(\d+)\D*uses? remaining',t)
+        ex=[u for u in w if u[2]==p['rzad']] or w
+        if ex: return dict(tytul=f'{m[1]} ({p["rzad"]})',cena=min(u[3] for u in ex),razem=min(u[3] for u in ex),ile=1,opis='Średnia dla pełnych tabletów.'+(f' Zostało użyć: {uz[1]}.' if uz else ''),link=_zap(m[1],rzad=p['rzad'].lower()))
+    w=re.search(r'Waystone \(Tier (\d+)\)',t)
+    if w: return dict(tytul=w[0],cena=None,razem=None,ile=1,opis=_waystone(t),link=_zap(w[0]))
+    # rzadkie i magiczne: 3 najlepsze znane statystyki, 85% wartosci
+    zn=[]
+    for r,i,o in STATY:
+        x=[int(v) for v in re.findall(r,'\n'.join(q for q in t.split('\n') if '(rune)' not in q and 'Requires' not in q))]
+        if x:
+            tier=re.search(r'Tier: (\d+)[^\n]*\n[^\n]*'+r,t);zn.append((int(tier[1]) if tier else 5,i,max(1,int(max(x)*.85)),o,max(x)))
+    zn.sort();zn=zn[:3]
+    if zn and p['klasa'] in KLASY:
+        return dict(tytul=f'{n} ({p["baza"]})',cena=None,razem=None,ile=1,opis='Szukam po: '+', '.join(f'{z[3]} {z[4]}' for z in zn)+'. Porównaj kilka najtańszych.',link=_zap(kat=KLASY[p['klasa']],staty=[(z[1],z[2]) for z in zn]))
+    if p['rzad']=='Normal': return dict(tytul=n,cena=None,razem=None,ile=1,opis='Biała baza, czasem bywa droga.',link=_zap(p['baza'].replace('Superior ',''),rzad='normal'))
+    return dict(tytul=f'{n} ({p["baza"]})',cena=None,razem=None,ile=1,opis='Nie ma w nim znanych cennych statystyk.',link=_zap(p['baza']) if p['rzad']=='Rare' else None)
+ZLE=[('maximum Player Resistances|maximum Resistances','obniżone maksymalne odporności'),('Extra Chaos','dodatkowe obrażenia chaosem'),('Cursed with Temporal','Temporal Chains na Tobie'),('Chilled Ground','lodowata ziemia'),('less Recovery|less Cooldown','słabsze odnawianie'),('less effect of Curses','słabsze klątwy'),('Critical','mocne Crity')]
+def _waystone(t):
+    z=[o for r,o in ZLE if re.search(r,t)];r=re.search(r'Revives Available: (\d+)',t);d=re.search(r'Waystone Drop Chance: \+?(\d+)',t)
+    m=len([x for x in t.split('\n') if x.strip().startswith('{')])
+    return ' '.join(filter(None,[f'Wskrzeszenia: {r[1]}.' if r else '',f'Szansa na Waystone\'y +{d[1]}%.' if d else '','Uważaj: '+', '.join(z)+'.' if z else 'Bez groźnych modyfikatorów z mojej listy.']))

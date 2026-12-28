@@ -1,0 +1,33 @@
+# PoE2 Pomocnik
+
+Liczy wszystko na tym komputerze, bez AI i bez tokenów. Uruchom: `Start.bat`.
+
+| Klawisz | Co robi |
+|---|---|
+| **F9** | Dodaje widok ekspedycji: kamienie, nagrody, ceny, skrzynie, plan ładunków. Obejdź teren i naciśnij F9 w każdym miejscu. |
+| **F10** | Cena przedmiotu. Najpierw najedź na przedmiot i wciśnij Ctrl+C. |
+| **F8** | Nowa ekspedycja, czyści mapkę. |
+
+Po F9 i F10 wynik pojawia się w małym okienku nad grą. Zostaje, dopóki go nie zamkniesz, i można je przesunąć. Klawisze zmienisz w Ustawieniach.
+
+## Sekcje
+- **Ekspedycja:** kamienie, nagrody i mapka z planem.
+- **Ceny:** ostatnio sprawdzone przedmioty.
+- **Ustawienia:** widoczność okna i okienek, zawsze na wierzchu, klawisze, wielkość tekstu, kolor, animacje, start z Windowsem.
+
+## Obsługa ekspedycji
+- Ustaw **Tier** i liczbę **ładunków**.
+- Kliknięcie w inną nagrodę na liście wybiera ją i przelicza plan.
+- Na mapce lewy klik dodaje skrzynię albo wyłącza i włącza znak, a prawy klik dodaje bossa.
+- Rzadkich przedmiotów program nie wycenia sam. Otwiera wyszukiwanie z ich najlepszymi statystykami.
+
+## Zasady gry
+Jedno naciśnięcie klawisza to jeden odczyt ekranu albo schowka. Program nic nie klika w grze i nie czyta jej pamięci ani plików.
+
+This product isn't affiliated with or endorsed by Grinding Gear Games in any way.
+
+## Wymagania
+Windows, Python 3.12 ze Sklepu Microsoft oraz `pip install pillow numpy scipy pywin32`.
+
+## Testy
+Pliki `testy/test_*.py`. Większość potrzebuje zrzutów z gry, które zostają tylko na komputerze autora, bo widać na nich czat innych graczy.

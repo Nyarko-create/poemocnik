@@ -1,0 +1,15 @@
+"""Okno poza ekranem, na zapisanych zrzutach: python testy/test_okno.py"""
+import sys,os,ctypes,importlib.util,importlib.machinery;sys.path[:0]=['.'];sys.stdout.reconfigure(encoding='utf8')
+os.environ['POMOCNIK_TEST']='1';os.environ['POMOCNIK_UST']='testy/_ust.json'
+if os.path.exists('testy/_ust.json'): os.remove('testy/_ust.json')
+from PIL import Image,ImageGrab;import win32gui,win32ui
+l=importlib.machinery.SourceFileLoader('pom','pomocnik.pyw');sp=importlib.util.spec_from_loader('pom',l);P=importlib.util.module_from_spec(sp);l.exec_module(P)
+P.DOM['geo']='1040x760+-6000+0';P.Okno.klawisze=lambda s:None;P.Okno.ekran=lambda s:(-4000,0,2000)
+w=P.Okno()
+def foto(o,n):
+    o.update();h=P.ui.uchwyt(o);a,b,c,d=win32gui.GetWindowRect(h);W,H=c-a,d-b;dc=win32ui.CreateDCFromHandle(win32gui.GetWindowDC(h));m=dc.CreateCompatibleDC();bm=win32ui.CreateBitmap();bm.CreateCompatibleBitmap(dc,W,H);m.SelectObject(bm);ctypes.windll.user32.PrintWindow(h,m.GetSafeHdc(),2);Image.frombuffer('RGB',(W,H),bm.GetBitmapBits(True),'raw','BGRX',0,1).save(f'testy/_o_{n}.png')
+F=['1798460867','1798460847','1798460882']
+A=[(600,lambda:foto(w,'pusty')),(800,lambda:[w.zad.put(('widok',Image.open(f'testy/zywe/{f}.png').convert('RGB'))) for f in F]),(9000,lambda:foto(w,'eksp')),(9200,lambda:foto(w.wynik,'wynik')),(9400,lambda:w.q.put(('dym',('Zrzut zrobiony','\ue722',None)))),(9900,lambda:foto(w.dym,'dymek')),
+ (10000,lambda:w.zad.put(('cena',"Item Class: Stackable Currency\nRarity: Currency\nArmourer's Scrap\n--------\nStack Size: 6/20\n"))),(10600,lambda:foto(w.wynik,'cena')),(10700,lambda:w.idz('ceny')),(11300,lambda:foto(w,'ceny')),(11400,lambda:w.idz('ust')),(12000,lambda:foto(w,'ust')),(12200,w.koniec)]
+for t,f in A: w.after(t,f)
+w.mainloop();print('koniec')

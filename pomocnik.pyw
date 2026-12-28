@@ -1,0 +1,301 @@
+"""PoE2 Pomocnik: ekspedycje i ceny. Jedno nacisniecie klawisza = jeden odczyt ekranu albo schowka.
+Program niczego nie klika i nie wysyla do gry, nie czyta jej pamieci ani plikow."""
+import sys,os,ctypes,threading,queue,time,json,webbrowser,traceback
+os.chdir(os.path.dirname(os.path.abspath(__file__)))
+try: ctypes.windll.shcore.SetProcessDpiAwareness(2)
+except Exception: pass
+import tkinter as tk
+from ctypes import wintypes
+import numpy as np
+from PIL import ImageGrab,ImageTk,Image
+import win32gui,win32clipboard
+import mapa as M,autostart,ui
+from ui import *
+from nagrody import nagrody
+from ceny import ceny
+from przedmiot import wycen
+UST=os.environ.get('POMOCNIK_UST','dane/ustawienia.json')
+DOM=dict(geo='1040x760+120+80',tier=10,ile=5,boss=True,wierzch=False,krycie=100,krycie_okienek=96,klawisze=dict(widok='F9',cena='F10',nowa='F8'),tekst=1.0,akcent='Fiolet',ruch=True,poz=[24,150],historia=[])
+OPISY=dict(widok=('Dodaj widok ekspedycji','\ue722'),cena=('Pokaż cenę przedmiotu','\ue8ec'),nowa=('Zacznij nową ekspedycję','\ue72c'))
+def wczytaj():
+    try: u=json.load(open(UST,encoding='utf8'))
+    except Exception: u={}
+    o={**DOM,**u};o['klawisze']={**DOM['klawisze'],**u.get('klawisze',{})};return o
+def klawisz(n):
+    """'Ctrl+F9' -> (modyfikatory, kod)"""
+    *m,k=n.split('+');mod=sum({'Alt':1,'Ctrl':2,'Shift':4}[a] for a in m)
+    return mod,(0x6F+int(k[1:]) if k[0]=='F' and k[1:].isdigit() else ord(k))
+def zlap():
+    h=win32gui.FindWindow('POEWindowClass',None)
+    if not h: return None,'Nie widzę okna gry'
+    if win32gui.GetForegroundWindow()!=h: return None,'Kliknij najpierw w grę'
+    return ImageGrab.grab(win32gui.GetWindowRect(h),all_screens=True).convert('RGB'),None
+def schowek():
+    for _ in range(5):
+        try:
+            win32clipboard.OpenClipboard()
+            try: return win32clipboard.GetClipboardData(win32clipboard.CF_UNICODETEXT)
+            finally: win32clipboard.CloseClipboard()
+        except Exception: time.sleep(.03)
+    return ''
+def ex(v,kurs):
+    if v is None: return ''
+    d=kurs.get('divine') or 1e9
+    return f'{v/d:.2f} Divine' if v>=d else f'{v:.0f} Ex' if v>=10 else f'{v:.1f} Ex'
+class Okno(tk.Tk):
+    def __init__(s):
+        super().__init__();s.withdraw();s.title('PoE2 Pomocnik');s.configure(bg=TLO);s.u=wczytaj();s.minsize(860,560);s.geometry(s.u['geo']);start(s);s.styl()
+        s.q=queue.Queue();s.zad=queue.Queue();s.m=M.Mapa();s.c=None;s.wybor={};s.im=None;s.kam=[];s.stan='';s.dym=None;s.wynik=None;s.rodzaj=None;s.sek=None;s.lapie=None;s.watek=0;s.zajete=[]
+        s.tier_,s.ile_,s.boss_=s.u['tier'],s.u['ile'],s.u['boss'];s.buduj('eksp')
+        s.protocol('WM_DELETE_WINDOW',s.koniec);s.bind('<Key>',s.nowy_klawisz)
+        threading.Thread(target=s.klawisze,daemon=True).start();threading.Thread(target=s.praca,daemon=True).start();s.zad.put(('ceny',False));s.after(40,s.petla)
+        s.attributes('-alpha',0.,'-topmost',s.u['wierzch']);s.deiconify();s.update_idletasks();ciemna_belka(s);ukryj_na_zrzucie(s);anim(s,220,lambda t:s.attributes('-alpha',t*s.u['krycie']/100))
+    # ---------- ustawienia
+    def styl(s): St.s=s.u['tekst']*s.winfo_fpixels('1i')/96;St.akcent=AKCENTY.get(s.u['akcent'],AKCENTY['Fiolet']);St.ruch=s.u['ruch'];ui._run.clear()
+    def zapisz(s):
+        os.makedirs('dane',exist_ok=True);json.dump(s.u,open(UST+'.tmp','w',encoding='utf8'),ensure_ascii=False,indent=1);os.replace(UST+'.tmp',UST)
+    def ustaw(s,k,v,od_nowa=False):
+        s.u[k]=v;s.zapisz()
+        if k in('tier','ile','boss'): s.tier_,s.ile_,s.boss_=s.u['tier'],s.u['ile'],s.u['boss'];s.przelicz()
+        if od_nowa: s.styl();s.buduj(s.sek)
+    def koniec(s):
+        if s.state()=='normal': s.u['geo']=s.geometry()
+        s.zapisz();s.destroy()
+    # ---------- uklad
+    def buduj(s,sek):
+        for w in s.winfo_children():
+            if not isinstance(w,tk.Toplevel): w.destroy()
+        s.sek=None;p=tk.Frame(s,bg=PAS,width=px(76));p.pack(side='left',fill='y');p.pack_propagate(False);s.pas=p
+        c=s.men=tk.Canvas(p,bg=PAS,highlightthickness=0,bd=0);c.pack(fill='both',expand=True);s.wim=ksztalt(px(64),px(58),px(16),mix(PAS,St.akcent,.2),PAS);s.wsk=c.create_image(px(6),0,anchor='nw',image=s.wim);s.nav={}
+        for k,ico,n in (('eksp','\ue707','Ekspedycja'),('ceny','\ue8ec','Ceny'),('ust','\ue713','Ustawienia')):
+            t=c.create_rectangle(0,0,px(76),px(58),fill='',outline='',tags=k);i=c.create_text(px(38),0,text=ico,font=ik(20),tags=k);j=c.create_text(px(38),0,text=n,font=cz(10,True),tags=k);s.nav[k]=(t,i,j)
+            c.tag_bind(k,'<Button-1>',lambda e,k=k:s.idz(k));c.tag_bind(k,'<Enter>',lambda e,k=k:(c.config(cursor='hand2'),s.naj(k,1)));c.tag_bind(k,'<Leave>',lambda e,k=k:(c.config(cursor=''),s.naj(k,0)))
+        c.bind('<Configure>',lambda e:s.uloz())
+        s.kont=tk.Frame(s,bg=TLO);s.kont.pack(side='left',fill='both',expand=True);s.idz(sek,False)
+    def wys(s,k): return s.men.winfo_height()-px(72) if k=='ust' else px(16+(k=='ceny')*68)
+    def naj(s,k,na):
+        t,i,j=s.nav[k];w=k==s.sek;s.men.itemconfig(i,fill=St.akcent if w else TEKST if na else SZARY);s.men.itemconfig(j,fill=TEKST if w or na else SZARY)
+    def uloz(s):
+        for k,(t,i,j) in s.nav.items(): y=s.wys(k);s.men.coords(t,0,y,px(76),y+px(58));s.men.coords(i,px(38),y+px(22));s.men.coords(j,px(38),y+px(44))
+        if s.sek: s._wy=s.wys(s.sek);s.men.coords(s.wsk,px(6),s._wy)
+    def idz(s,k,ruch=True):
+        if k==s.sek: return
+        s.sek=k;s.lapie=None
+        for n in s.nav: s.naj(n,0)
+        cel=s.wys(k);od=getattr(s,'_wy',cel)
+        def r(t): s._wy=od+(cel-od)*t;s.men.coords(s.wsk,px(6),s._wy)
+        anim(s.men,230 if ruch else 1,r)
+        st=s.kont.winfo_children();n=tk.Frame(s.kont,bg=TLO);s.str=n;n.place(x=0,y=px(26) if ruch else 0,relwidth=1,relheight=1)
+        {'eksp':s.str_eksp,'ceny':s.str_ceny,'ust':s.str_ust}[k](n)
+        for w in st: w.destroy()
+        if ruch: anim(n,200,lambda t:n.place(y=round(px(26)*(1-t))))
+    def naglowek(s,p,t):
+        g=tk.Frame(p,bg=TLO);g.pack(fill='x',padx=px(26),pady=(px(20),px(12)));tekst(g,t,24,True).pack(side='left');return g
+    def przewijane(s,p,szer=None):
+        o=tk.Frame(p,bg=TLO,**(dict(width=szer) if szer else {}));c=tk.Canvas(o,bg=TLO,highlightthickness=0,bd=0,**(dict(width=szer) if szer else {}));c.pack(fill='both',expand=True);f=tk.Frame(c,bg=TLO);i=c.create_window(0,0,anchor='nw',window=f)
+        c.bind('<Configure>',lambda e:c.itemconfig(i,width=e.width));f.bind('<Configure>',lambda e:c.configure(scrollregion=(0,0,1,f.winfo_reqheight())))
+        def kol(e):
+            if c.winfo_exists() and f.winfo_reqheight()>c.winfo_height(): c.yview_scroll(-e.delta//120*2,'units')
+        c.configure(yscrollincrement=px(20));o.bind('<Enter>',lambda e:s.bind_all('<MouseWheel>',kol));o.bind('<Leave>',lambda e:s.unbind_all('<MouseWheel>'));return o,f
+    # ---------- sekcja: ekspedycja
+    def str_eksp(s,p):
+        g=s.naglowek(p,'Ekspedycja');Guzik(g,'Nowa','\ue72c',lambda:s.zad.put(('nowa',None))).pack(side='right',padx=(px(16),0))
+        b=tk.Frame(g,bg=TLO);b.pack(side='right',padx=(px(18),0));tekst(b,'Boss',12,kol=SZARY).pack(side='left',padx=(0,px(8)));Przelacznik(b,s.u['boss'],lambda v:s.ustaw('boss',v)).pack(side='left')
+        Licznik(g,'Ładunki',s.u['ile'],1,12,lambda v:s.ustaw('ile',v)).pack(side='right',padx=(px(18),0));Licznik(g,'Tier',s.u['tier'],1,16,lambda v:s.ustaw('tier',v)).pack(side='right')
+        s.st=tekst(p,s.stan,12,kol=SZARY,anchor='w');s.st.pack(fill='x',padx=px(26),pady=(0,px(10)));s.cialo=tk.Frame(p,bg=TLO);s.cialo.pack(fill='both',expand=True,padx=px(26),pady=(0,px(20)));s.rys_eksp()
+    def rys_eksp(s):
+        if s.sek!='eksp' or not s.cialo.winfo_exists(): return
+        s.st.config(text=s.stan)
+        for w in s.cialo.winfo_children(): w.destroy()
+        s.pl=None
+        if s.im is None:
+            f=tk.Frame(s.cialo,bg=TLO);f.place(relx=.5,rely=.45,anchor='center');ikona(f,'\ue707',46,mix(TLO,St.akcent,.75)).pack();tekst(f,'Stań przy kamieniu w grze',17,True).pack(pady=(px(16),px(8)));r=tk.Frame(f,bg=TLO);r.pack();tekst(r,'i naciśnij',13,kol=SZARY).pack(side='left',padx=(0,px(8)));s.klaw(r,s.u['klawisze']['widok']).pack(side='left');return
+        o,f=s.przewijane(s.cialo,px(330));o.pack(side='left',fill='y');o.pack_propagate(False);s.pl=tk.Label(s.cialo,bg=TLO,cursor='crosshair',bd=0);s.pl.pack(side='left',fill='both',expand=True,padx=(px(16),0))
+        for k in s.kam: s.kamien(f,k)
+        s.pl.bind('<Button-1>',lambda e:s.klik(e,'skrzynia'));s.pl.bind('<Button-3>',lambda e:s.klik(e,'boss'));s.pl.bind('<Configure>',lambda e:s.mapka())
+    def klaw(s,p,n):
+        c=tk.Canvas(p,height=px(28),width=tkf.Font(font=cz(12,True)).measure(n)+px(20),bg=p['bg'],highlightthickness=0);c.im=ksztalt(int(c['width']),px(28),px(8),KARTA2,p['bg'],LINIA);c.create_image(0,0,anchor='nw',image=c.im);c.create_text(int(c['width'])/2,px(14),text=n,font=cz(12,True),fill=TEKST);return c
+    def kamien(s,p,o,maly=False):
+        """karta kamienia; maly = wersja do okienka nad gra"""
+        n=o.get('nag') or [];K=Karta(p,pad=10 if maly else 13);K.pack(fill='x',pady=(0,px(7 if maly else 10)));w=K.w;g=tk.Frame(w,bg=KARTA);g.pack(fill='x');dob=o.get('dobry')
+        b=tk.Canvas(g,width=px(26),height=px(26),bg=KARTA,highlightthickness=0);b.im=ksztalt(px(26),px(26),px(8),'#28965a' if dob else LINIA,KARTA);b.create_image(0,0,anchor='nw',image=b.im);b.create_text(px(13),px(13),text=o['litera'],font=cz(13,True),fill='white');b.pack(side='left',padx=(0,px(9)))
+        if not n: tekst(g,'Podejdź bliżej' if not o.get('runy') else 'Nieznana nagroda',13,kol=SZARY).pack(side='left');return
+        a=n[o['j']];c=ex(a['cena'],s.c['kurs']) or ('loteria' if a['loteria'] else '?');tekst(g,c,15,True,ZIELEN if dob else CIEMNY).pack(side='right');tekst(g,a['nazwa'],13,True,TEKST if dob else SZARY,anchor='w',justify='left',wraplength=px(190)).pack(side='left',fill='x')
+        r=tk.Frame(w,bg=KARTA);r.pack(anchor='w',pady=(px(9),0));bok=px(30 if maly else 36)
+        for i,x in enumerate(a['runy']): l=tk.Label(r,image=runa(x,bok,KARTA,i==o['korona']),bg=KARTA,bd=0);l.pack(side='left',padx=(0,px(5)))
+        if a['uwaga']: u=tk.Frame(w,bg=KARTA);u.pack(anchor='w',pady=(px(8),0));ikona(u,'\ue7ba',12,ZLOTO).pack(side='left',padx=(0,px(6)));tekst(u,a['uwaga'],11,kol=ZLOTO).pack(side='left')
+        if maly: return
+        for i in [i for i in range(min(4,len(n))) if i!=o['j']][:3]:
+            f=tk.Frame(w,bg=KARTA,cursor='hand2');f.pack(fill='x',pady=(px(8),0));q=n[i];x=tekst(f,q['nazwa'],12,kol=SZARY,anchor='w');x.pack(side='left');y=tekst(f,ex(q['cena'],s.c['kurs']) or '?',12,kol=SZARY);y.pack(side='right')
+            if q['uwaga']: ikona(f,'\ue7ba',10,ZLOTO).pack(side='right',padx=px(6))
+            for z in(f,x,y): z.bind('<Button-1>',lambda e,o=o,i=i:(s.wybor.__setitem__(id(o),i),s.przelicz()));z.bind('<Enter>',lambda e,x=x,y=y:(x.config(fg=TEKST),y.config(fg=TEKST)));z.bind('<Leave>',lambda e,x=x,y=y:(x.config(fg=SZARY),y.config(fg=SZARY)))
+    def mapka(s):
+        if not s.pl or not s.pl.winfo_exists() or s.im is None: return
+        w,h=s.pl.winfo_width(),s.pl.winfo_height()
+        if w<50 or h<50: return
+        s.foto=ImageTk.PhotoImage(zaokr(s.im.rysuj(w,h,zn=.72*St.s),1));s.pl.config(image=s.foto)
+    def klik(s,e,typ):
+        x=e.x-(s.pl.winfo_width()-s.foto.width())/2;y=e.y-(s.pl.winfo_height()-s.foto.height())/2;l,g,sk=s.im.uklad;p=np.array([x/sk+l,y/sk+g])
+        bl=[o for o in s.m.ob if o['typ']!='deto' and np.hypot(*(o['p']-p))<4]
+        if bl: o=min(bl,key=lambda o:np.hypot(*(o['p']-p)));o['poza']=not o.get('poza')
+        else: s.m.ob.append(dict(typ=typ,p=p))
+        s.przelicz()
+    # ---------- sekcja: ceny
+    def str_ceny(s,p):
+        g=s.naglowek(p,'Ceny');Guzik(g,'Odśwież','\ue72c',lambda:s.zad.put(('ceny',True))).pack(side='right')
+        if s.c: tekst(g,f"1 Divine = {s.c['kurs']['divine']:.0f} Ex    {time.strftime('%H:%M',time.localtime(s.c['czas']))}",12,kol=SZARY).pack(side='right',padx=px(16))
+        o,f=s.przewijane(p);o.pack(fill='both',expand=True,padx=px(26),pady=(0,px(20)));s.hist=f;h=s.u['historia']
+        if not h:
+            e=tk.Frame(f,bg=TLO);e.pack(pady=px(120));ikona(e,'\ue8ec',44,mix(TLO,St.akcent,.75)).pack();tekst(e,'Najedź na przedmiot w grze',17,True).pack(pady=(px(16),px(8)));r=tk.Frame(e,bg=TLO);r.pack();s.klaw(r,'Ctrl+C').pack(side='left');tekst(r,'potem',13,kol=SZARY).pack(side='left',padx=px(8));s.klaw(r,s.u['klawisze']['cena']).pack(side='left');return
+        for w in h: s.przedmiot(f,w)
+    def przedmiot(s,p,w,duzy=False):
+        K=Karta(p);K.pack(fill='x',pady=(0,px(8)));g=tk.Frame(K.w,bg=KARTA);g.pack(fill='x');k=s.c['kurs'] if s.c else {}
+        c=ex(w['razem'],k)
+        if w.get('link'): Guzik(g,ikon='\ue8a7',cmd=lambda:webbrowser.open(w['link']),wys=32).pack(side='right',padx=(px(12),0))
+        if c and not duzy: tekst(g,c,17,True,ZIELEN).pack(side='right')
+        l=tk.Frame(g,bg=KARTA);l.pack(side='left',fill='x',expand=True);tekst(l,w['tytul'],14,True,anchor='w',justify='left',wraplength=px(300 if duzy else 520)).pack(anchor='w')
+        if c and duzy: tekst(l,c,26,True,ZIELEN).pack(anchor='w',pady=(px(4),0))
+        if w['ile']>1 and c: tekst(l,f"{w['ile']} × {ex(w['cena'],k)}",12,kol=SZARY).pack(anchor='w',pady=(px(2),0))
+        tekst(l,w['opis'],12,kol=SZARY,anchor='w',justify='left',wraplength=px(300 if duzy else 520)).pack(anchor='w',pady=(px(4),0))
+    # ---------- sekcja: ustawienia
+    def str_ust(s,p):
+        s.naglowek(p,'Ustawienia');o,f=s.przewijane(p);o.pack(fill='both',expand=True,padx=px(26),pady=(0,px(16)))
+        def grupa(): k=Karta(f,pad=6);k.pack(fill='x',pady=(0,px(12)));return k.w
+        def wiersz(g,ico,t):
+            r=tk.Frame(g,bg=KARTA,height=px(50));r.pack(fill='x',padx=px(10));r.pack_propagate(False);ikona(r,ico,17,St.akcent).pack(side='left',padx=(0,px(14)));tekst(r,t,13).pack(side='left');return r
+        def suwak(g,ico,t,k,fn,od=30):
+            r=wiersz(g,ico,t);l=tekst(r,f'{s.u[k]}%',13,True,width=5,anchor='e');l.pack(side='right')
+            def zm(v): s.u[k]=v;l.config(text=f'{v}%');fn(v)
+            w=Suwak(r,s.u[k],od,100,zm);w.pack(side='right');w.bind('<ButtonRelease-1>',lambda e:s.zapisz())
+        g=grupa();suwak(g,'\ue7b3','Widoczność okna','krycie',lambda v:s.attributes('-alpha',v/100));suwak(g,'\ue8bd','Widoczność okienek nad grą','krycie_okienek',s.krycie_okienek)
+        def wi(v): s.attributes('-topmost',v);s.ustaw('wierzch',v)
+        Przelacznik(wiersz(g,'\ue718','Zawsze na wierzchu'),s.u['wierzch'],wi).pack(side='right')
+        g=grupa();s.guz={}
+        for k,(t,ico) in OPISY.items(): r=wiersz(g,ico,t);b=Guzik(r,s.u['klawisze'][k],cmd=lambda k=k:s.lap(k),szer=150,wys=32);b.pack(side='right');s.guz[k]=b
+        s.info=tekst(g,'',12,kol=ZLOTO,anchor='w');s.info.pack(fill='x',padx=px(10))
+        if s.zajete: s.info.config(text='Zajęte przez inny program: '+', '.join(s.zajete))
+        g=grupa();Wybor(wiersz(g,'\ue8d2','Wielkość tekstu'),((.88,'Mały'),(1.,'Średni'),(1.18,'Duży'),(1.38,'Wielki')),s.u['tekst'],lambda v:s.ustaw('tekst',v,True)).pack(side='right')
+        Kolory(wiersz(g,'\ue790','Kolor'),s.u['akcent'],lambda v:s.ustaw('akcent',v,True)).pack(side='right')
+        def ru(v): St.ruch=v;s.ustaw('ruch',v)
+        Przelacznik(wiersz(g,'\ue916','Animacje'),s.u['ruch'],ru).pack(side='right')
+        g=grupa();r=wiersz(g,'\ue7e8','Start z Windowsem')
+        def au(v): threading.Thread(target=lambda:s.q.put(('auto',(v,autostart.ustaw(v)))),daemon=True).start()
+        Przelacznik(r,autostart.jest(),au).pack(side='right');tekst(f,"This product isn't affiliated with or endorsed by Grinding Gear Games in any way.",10,kol=CIEMNY).pack(pady=px(6))
+    def krycie_okienek(s,v):
+        if s.wynik and s.wynik.winfo_exists(): s.wynik.kr=v/100;s.wynik.attributes('-alpha',v/100)
+    def lap(s,k): s.lapie=k;s.guz[k].napis('Naciśnij klawisz');s.info.config(text='Klawisz F1–F11 albo skrót z Ctrl lub Alt. Esc anuluje.');s.focus_force()
+    def nowy_klawisz(s,e):
+        if not s.lapie: return
+        kod=e.keycode
+        if kod in(16,17,18,91,92): return
+        k=s.lapie;U_=ctypes.windll.user32;tr=lambda v:U_.GetAsyncKeyState(v)&0x8000;mod=[n for n,v in(('Ctrl',17),('Alt',18),('Shift',16)) if tr(v)]
+        n=f'F{kod-0x6F}' if 0x70<=kod<=0x7A else chr(kod) if 48<=kod<=57 or 65<=kod<=90 else None
+        if kod==27: s.lapie=None;s.guz[k].napis(s.u['klawisze'][k]);s.info.config(text='');return
+        if not n or (n[0]!='F' or len(n)==1) and not {'Ctrl','Alt'}&set(mod): s.info.config(text='Sam ten klawisz przeszkadzałby w grze. Użyj F1–F11 albo Ctrl/Alt z literą.');return
+        n='+'.join(mod+[n])
+        if n=='Ctrl+C' or n in [v for x,v in s.u['klawisze'].items() if x!=k]: s.info.config(text=f'{n} jest już zajęty.');return
+        s.lapie=None;s.u['klawisze'][k]=n;s.zapisz();s.guz[k].napis(n);s.info.config(text='');ctypes.windll.user32.PostThreadMessageW(s.watek,0x8001,0,0)
+    # ---------- okienka nad gra
+    def powiadom(s,t,ico='\ue722',kol=None,ms=1700):
+        if s.dym and s.dym.winfo_exists(): s.dym.destroy()
+        d=s.dym=Dymek(s,s.u['krycie_okienek']/100);f=tk.Frame(d,bg=TLO);f.pack(padx=px(16),pady=px(11));ikona(f,ico,17,kol or St.akcent).pack(side='left',padx=(0,px(10)));tekst(f,t,13,True).pack(side='left');d.update_idletasks()
+        x,y,w=s.ekran();d.pokaz(x+(w-d.winfo_reqwidth())//2,y+px(56));d.after(ms,d.zamknij)
+    def ekran(s):
+        h=win32gui.FindWindow('POEWindowClass',None)
+        if h and not win32gui.IsIconic(h): a,b,c,_=win32gui.GetWindowRect(h);return a,b,c-a
+        return 0,0,s.winfo_screenwidth()
+    def okienko(s,rodzaj,rob):
+        """okienko z wynikiem: zostaje, az uzytkownik je zamknie"""
+        nowe=not(s.wynik and s.wynik.winfo_exists())
+        def po(x,y): a=s.ekran();s.u['poz']=[x-a[0],y-a[1]];s.zapisz()
+        if nowe: s.wynik=Dymek(s,s.u['krycie_okienek']/100,po_ruchu=po)
+        d=s.wynik;s.rodzaj=rodzaj
+        for w in d.winfo_children(): w.destroy()
+        g=tk.Frame(d,bg=TLO,width=px(372),height=px(38));g.pack(padx=px(12),pady=(px(8),px(4)));g.pack_propagate(False);Guzik(g,ikon='\ue711',cmd=d.zamknij,n=10,wys=28).pack(side='right');b=tk.Frame(d,bg=TLO);b.pack(fill='x',padx=px(12),pady=(0,px(10)));rob(g,b);d.przesuwny(d)
+        d.update_idletasks()
+        if nowe: a=s.ekran();d.pokaz(a[0]+s.u['poz'][0],a[1]+s.u['poz'][1])
+    def ok_eksp(s,g,b):
+        ikona(g,'\ue707',15,St.akcent).pack(side='left',padx=(px(2),px(9)));tekst(g,s.stan or 'Ekspedycja',12,True,anchor='w').pack(side='left')
+        for o in sorted((o for o in s.kam if o.get('runy')),key=lambda o:-o['war'][0])[:4]: s.kamien(b,o,True)
+        if s.im is not None and getattr(s.m,'ciag',None): b.foto=ImageTk.PhotoImage(zaokr(s.im.rysuj(px(372),px(320),zn=.6*St.s),1));tk.Label(b,image=b.foto,bg=TLO,bd=0).pack()
+    # ---------- praca w tle
+    def klawisze(s):
+        s.watek=ctypes.windll.kernel32.GetCurrentThreadId();K=['widok','cena','nowa'];R=ctypes.windll.user32
+        def rej():
+            z=[]
+            for i,k in enumerate(K,1):
+                R.UnregisterHotKey(None,i);n=s.u['klawisze'][k];m,v=klawisz(n)
+                if not R.RegisterHotKey(None,i,0x4000|m,v): z.append(n)
+            s.q.put(('zajete',z))
+        rej();m=wintypes.MSG()
+        while R.GetMessageW(ctypes.byref(m),None,0,0)>0:
+            if m.message==0x8001: rej()
+            if m.message!=0x312: continue
+            if m.wParam==1:
+                im,b=zlap();s.q.put(('dym',(b,'\ue7ba',ZLOTO) if b else ('Zrzut zrobiony','\ue722',None)))
+                if im: s.zad.put(('widok',im))
+            elif m.wParam==2: s.zad.put(('cena',schowek()))
+            else: s.zad.put(('nowa',None));s.q.put(('dym',('Nowa ekspedycja','\ue72c',None)))
+    def praca(s):
+        while True:
+            co,x=s.zad.get()
+            try:
+                if co=='ceny': s.c=ceny(x);s.q.put(('ceny',x))
+                elif co=='nowa': s.m=M.Mapa();s.wybor={};s.q.put(('plan',(None,[],'',False)))
+                elif co=='cena':
+                    if s.c is None: s.c=ceny()
+                    s.q.put(('cena',wycen(x or '',s.c)))
+                elif co=='widok':
+                    mial=bool(s.m.ob);dok=s.m.widok(x)
+                    if mial and not dok: s.wybor={};s.q.put(('dym',('Widok nie pasuje, zaczynam od nowa','\ue7ba',ZLOTO)))
+                    s.licz(True)
+                elif co=='licz' and s.m.ob: s.licz(False)
+            except Exception as e:
+                open('blad.txt','a',encoding='utf8').write(traceback.format_exc()+'\n');s.q.put(('dym',(f'Coś nie wyszło: {type(e).__name__}','\ue7ba',CZERWIEN)))
+    def licz(s,z_gry):
+        if s.c is None: s.c=ceny()
+        k=[o for o in s.m.ob if o['typ']=='kamien']
+        for i,o in enumerate(k):
+            o.update(litera='ABCDEFGHIJ'[i%10],nag=[],kolor=(110,110,110),dobry=False,opis='',war=(0,False))
+            if not o.get('runy'): continue
+            n=nagrody(o['runy'],o['korona'],64+s.tier_,s.c);o['nag']=n;j=s.wybor.get(id(o))
+            if j is None or j>=len(n):   # nagroda z grozna korona musi byc wyraznie drozsza
+                pew=[(a['cena']*(.65 if a['uwaga'] else 1),-q) for q,a in enumerate(n) if a['cena'] and not a['loteria']];j=-max(pew)[1] if pew else 0
+            o['j']=j
+            if n: a=n[j];v=a['cena'] or (25 if a['loteria'] else 0);d=v>=2.5;o.update(dobry=d,opis=(ex(a['cena'],s.c['kurs']) if a['cena'] else 'loteria') if d else 'pomiń',kolor=(40,150,90) if d else (110,110,110),war=(v if d else -6,bool(a['uwaga'])))
+        c=s.m.plan(lambda o:o['war'],s.ile_,boss=s.boss_);det=any(o['typ']=='deto' for o in s.m.ob)
+        if not s.m.ob:
+            s.q.put(('dym',('Nie widzę tu ekspedycji','\ue7ba',ZLOTO)));s.q.put(('plan',(None,[],'',False)));return
+        t=f'Plan: {len(c)} ładunków' if c and len(c)>4 else f'Plan: {len(c)} ładunki' if len(c)>1 else 'Plan: 1 ładunek' if c else 'Poszukaj detonatora' if not det else 'Brak planu'
+        s.q.put(('plan',(s.m.kopia(),k,t,z_gry)))
+    def przelicz(s): s.zad.put(('licz',None))
+    def petla(s):
+        try:
+            while True:
+                co,x=s.q.get_nowait()
+                if co=='dym': s.powiadom(*x)
+                elif co=='ceny':
+                    if x: s.powiadom('Ceny odświeżone','\ue73e',ZIELEN)
+                    if s.sek=='ceny': s.sek=None;s.idz('ceny',False)
+                elif co=='zajete':
+                    s.zajete=x
+                    if x: s.powiadom('Klawisz zajęty: '+', '.join(x),'\ue7ba',ZLOTO,3500)
+                elif co=='auto': s.powiadom('Zapisane' if x[1] else 'Nie udało się zmienić startu','\ue73e' if x[1] else '\ue7ba',ZIELEN if x[1] else CZERWIEN)
+                elif co=='cena':
+                    if not x: s.powiadom('Najpierw Ctrl+C na przedmiocie','\ue7ba',ZLOTO,2500);continue
+                    s.u['historia']=[x]+[h for h in s.u['historia'] if h['tytul']!=x['tytul']][:29];s.zapisz()
+                    def rob(g,b): ikona(g,'\ue8ec',15,St.akcent).pack(side='left',padx=(px(2),px(9)));tekst(g,'Cena',12,True).pack(side='left');s.przedmiot(b,x,True)
+                    s.okienko('cena',rob)
+                    if s.sek=='ceny': s.sek=None;s.idz('ceny',False)
+                else:
+                    s.im,s.kam,s.stan,gra=x;s.rys_eksp()
+                    zyje=s.wynik and s.wynik.winfo_exists() and s.rodzaj=='eksp'
+                    if s.im is not None and s.kam and (gra or zyje): s.okienko('eksp',s.ok_eksp)
+                    elif s.im is None and zyje: s.wynik.zamknij()
+        except queue.Empty: pass
+        except Exception: open('blad.txt','a',encoding='utf8').write(traceback.format_exc()+'\n')
+        s.after(40,s.petla)
+def zaokr(im,z):
+    from PIL import ImageDraw
+    i=im.resize((max(1,int(im.width*z)),max(1,int(im.height*z))),Image.LANCZOS);m=Image.new('L',(i.width*3,i.height*3),0);ImageDraw.Draw(m).rounded_rectangle((0,0,m.width-1,m.height-1),px(14)*3,fill=255);o=Image.new('RGB',i.size,TLO);o.paste(i,(0,0),m.resize(i.size,Image.LANCZOS));return o
+if __name__=='__main__': Okno().mainloop()
