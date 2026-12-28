@@ -9,18 +9,23 @@ from ctypes import wintypes
 import numpy as np
 from PIL import ImageGrab,ImageTk,Image
 import win32gui,win32clipboard
-import mapa as M,autostart,ui,rynek,lupy
+import mapa as M,autostart,ui,rynek,lupy,skrytka,waystone,aktualizacja
 from ui import *
 from nagrody import nagrody
 from ceny import ceny
-from przedmiot import wycen
+from przedmiot import wycen,_pyt
 UST=os.environ.get('POMOCNIK_UST','dane/ustawienia.json')
-DOM=dict(duza=False,ile_duza=15,poziom=65,zasieg=0,wybuch=0,geo='1040x760+120+80',tier=10,ile=5,boss=True,wierzch=False,krycie=100,krycie_okienek=96,klawisze=dict(widok='F9',cena='F10',nowa='F8'),tekst=1.0,akcent='Fiolet',ruch=True,poz=[24,150],historia=[])
-OPISY=dict(widok=('Dodaj widok ekspedycji','\ue722'),cena=('Pokaż cenę przedmiotu','\ue8ec'),nowa=('Zacznij nową ekspedycję','\ue72c'))
+DOM=dict(duza=False,ile_duza=15,poziom=65,zasieg=0,wybuch=0,geo='1040x760+120+80',tier=10,ile=5,boss=True,wierzch=False,krycie=100,krycie_okienek=96,postac='ogolna',klawisze=dict(widok='F9',cena='F10',nowa='F8',skan='F7'),tekst=1.0,akcent='Fiolet',ruch=True,poz=[24,150],historia=[])
+OPISY=dict(widok=('Dodaj widok ekspedycji','\ue722'),cena=('Pokaż cenę przedmiotu','\ue8ec'),nowa=('Zacznij nową ekspedycję','\ue72c'),skan=('Policz otwartą skrytkę','\ue719'))
+PROFILE=dict(ogolna=waystone.OGOLNY,lich=waystone.PROFIL)
+WERDYKT=dict(dobra=('Możesz wchodzić',ZIELEN),uwazaj=('Ostrożnie',ZLOTO),nie=('Nie wchodź',CZERWIEN))
 def wczytaj():
     try: u=json.load(open(UST,encoding='utf8'))
     except Exception: u={}
-    o={**DOM,**u};o['klawisze']={**DOM['klawisze'],**u.get('klawisze',{})};return o
+    o={**DOM,**u};m=u.get('klawisze',{});o['klawisze']={**DOM['klawisze'],**m}
+    for k in set(DOM['klawisze'])-set(m):   # nowa funkcja nie moze zabrac klawisza, ktory ktos juz sobie ustawil
+        if o['klawisze'][k] in m.values(): o['klawisze'][k]=next(n for n in('F6','F5','F4','F3','F11','F2') if n not in o['klawisze'].values())
+    return o
 def klawisz(n):
     """'Ctrl+F9' -> (modyfikatory, kod)"""
     *m,k=n.split('+');mod=sum({'Alt':1,'Ctrl':2,'Shift':4}[a] for a in m)
@@ -63,10 +68,10 @@ def nowa_kopia(czekaj=.5):
 class Okno(tk.Tk):
     def __init__(s):
         super().__init__();s.withdraw();s.title('PoE2 Pomocnik');s.configure(bg=TLO);s.u=wczytaj();[h.update(szuka=False) for h in s.u['historia']];s.ost=None;s.minsize(860,560);s.geometry(s.na_ekran(s.u['geo']));start(s);s.styl()
-        s.l=lupy.Lupy();s.zbiera=False;s.wagi();s.q=queue.Queue();s.zad=queue.Queue();s.m=M.Mapa();s.c=None;s.wybor={};s.im=None;s.kam=[];s.stan='';s.dym=None;s.wynik=None;s.rodzaj=None;s.sek=None;s.lapie=None;s.watek=0;s.zajete=[]
+        s.l=lupy.Lupy();s.zbiera=False;s.wagi();s.q=queue.Queue();s.zad=queue.Queue();s.m=M.Mapa();s.c=None;s.wybor={};s.im=None;s.kam=[];s.stan='';s.dym=None;s.wynik=None;s.rodzaj=None;s.sek=None;s.lapie=None;s.watek=0;s.zajete=[];s.nowsza=None
         s.parametry();s.buduj('eksp')
         s.protocol('WM_DELETE_WINDOW',s.koniec);s.bind('<Key>',s.nowy_klawisz)
-        threading.Thread(target=s.klawisze,daemon=True).start();threading.Thread(target=s.praca,daemon=True).start();s.zad.put(('ceny',False));s.after(40,s.petla);s.after(60000,s.swieze)
+        threading.Thread(target=s.klawisze,daemon=True).start();threading.Thread(target=s.praca,daemon=True).start();s.zad.put(('ceny',False));s.sprawdz_wersje();s.after(40,s.petla);s.after(60000,s.swieze)
         s.attributes('-alpha',0.,'-topmost',s.u['wierzch']);s.deiconify();s.update_idletasks();ciemna_belka(s);ukryj_na_zrzucie(s);anim(s,220,lambda t:s.attributes('-alpha',t*s.u['krycie']/100))
     # ---------- ustawienia
     def styl(s): St.s=s.u['tekst']*s.winfo_fpixels('1i')/96;St.akcent=AKCENTY.get(s.u['akcent'],AKCENTY['Fiolet']);St.ruch=s.u['ruch'];ui._run.clear()
@@ -188,7 +193,10 @@ class Okno(tk.Tk):
         if w.get('szuka'): tekst(l,'Sprawdzam rynek…',14,True,St.akcent).pack(anchor='w',pady=(px(4),0))
         if w.get('oferty'): tekst(l,'Oferty: '+', '.join(ex(v,k) for v in w['oferty'])+f"  (razem {w['ofert']}{'+' if w['ofert']>=10000 else ''})",12,anchor='w',justify='left',wraplength=sz).pack(anchor='w',pady=(px(4),0))
         if w.get('rynek'): tekst(l,w['rynek'],12,kol=ZLOTO,anchor='w',justify='left',wraplength=sz).pack(anchor='w',pady=(px(4),0))
-        tekst(l,w['opis'],12,kol=SZARY,anchor='w',justify='left',wraplength=px(300 if duzy else 520)).pack(anchor='w',pady=(px(4),0))
+        if w.get('werdykt'):
+            n,q=WERDYKT[w['werdykt']];tekst(l,n,20,True,q).pack(anchor='w',pady=(px(4),0))
+            for wg,z in w['zle'][:7]: tekst(l,z,12,wg>2,{3:CZERWIEN,2:ZLOTO}.get(wg,SZARY),anchor='w',justify='left',wraplength=sz).pack(anchor='w',pady=(px(2),0))
+        if w['opis']: tekst(l,w['opis'],12,kol=SZARY,anchor='w',justify='left',wraplength=px(300 if duzy else 520)).pack(anchor='w',pady=(px(4),0))
     # ---------- sekcja: lupy
     def wagi(s): a,b,_=s.l.wagi();M.EX.update(skrzynia=a,zlota=b)
     def str_lupy(s,p):
@@ -253,6 +261,11 @@ class Okno(tk.Tk):
         Kolory(wiersz(g,'\ue790','Kolor'),s.u['akcent'],lambda v:s.ustaw('akcent',v,True)).pack(side='right')
         def ru(v): St.ruch=v;s.ustaw('ruch',v)
         Przelacznik(wiersz(g,'\ue916','Animacje'),s.u['ruch'],ru).pack(side='right')
+        g=grupa();Wybor(wiersz(g,'\ue77b','Ocena map dla postaci'),(('ogolna','Każda'),('lich','Lich, ES i chaos')),s.u['postac'],lambda v:s.ustaw('postac',v)).pack(side='right')
+        r=wiersz(g,'\ue896',f'Wersja {aktualizacja.WERSJA}')
+        if s.nowsza and aktualizacja.git_kopia(): tekst(r,f"Nowa {s.nowsza['wersja']}: użyj git pull",12,kol=ZLOTO).pack(side='right')
+        elif s.nowsza: Guzik(r,f"Zaktualizuj do {s.nowsza['wersja']}",'\ue896',s.aktualizuj,glowny=True).pack(side='right')
+        else: tekst(r,'Aktualna',12,kol=SZARY).pack(side='right')
         g=grupa();r=wiersz(g,'\ue7e8','Start z Windowsem')
         def au(v): threading.Thread(target=lambda:s.q.put(('auto',(v,autostart.ustaw(v)))),daemon=True).start()
         Przelacznik(r,autostart.jest(),au).pack(side='right');tekst(f,"This product isn't affiliated with or endorsed by Grinding Gear Games in any way.",10,kol=CIEMNY).pack(pady=px(6))
@@ -296,13 +309,40 @@ class Okno(tk.Tk):
         if nowe: d.pokaz(*q)
         elif q!=(x,y): d.geometry(f'+{q[0]}+{q[1]}')
     def ok_cena(s,g,b,x): ikona(g,'\ue8ec',15,St.akcent).pack(side='left',padx=(px(2),px(9)));tekst(g,'Cena',12,True).pack(side='left');s.przedmiot(b,x,True)
+    def ok_skan(s,g,b,r):
+        """wartosc otwartego okna: najpierw to, co warto sprzedac, waluta do handlu osobno"""
+        k=s.c['kurs'];ikona(g,'\ue719',15,St.akcent).pack(side='left',padx=(px(2),px(9)));tekst(g,'Wartość',12,True).pack(side='left');W=('Divine Orb','Exalted Orb','Chaos Orb');K=Karta(b);K.pack(fill='x',pady=(0,px(8)));tekst(K.w,ex(r['suma'],k) or '0 Ex',26,True,ZIELEN).pack(anchor='w')
+        w=sum(q['razem'] for q in r['rzeczy'] if q['nazwa'] in W);tekst(K.w,f"Waluta {ex(w,k) or '0 Ex'}, reszta {ex(r['suma']-w,k) or '0 Ex'}",12,kol=SZARY).pack(anchor='w')
+        l=[q for q in r['rzeczy'] if q['nazwa'] not in W and q['razem']>=1][:10]
+        if l:
+            K=Karta(b);K.pack(fill='x',pady=(0,px(8)));tekst(K.w,'Najcenniejsze',12,kol=SZARY).pack(anchor='w',pady=(0,px(4)))
+            for q in l:
+                f=tk.Frame(K.w,bg=KARTA);f.pack(fill='x',pady=px(2));tekst(f,('od ' if q.get('od') else '')+ex(q['razem'],k),13,True,ZIELEN).pack(side='right');tekst(f,(f"{q['ile']} × " if q['ile']>1 else '')+q['nazwa'],12,anchor='w').pack(side='left')
+                if q['obrot']<1500: ikona(f,'\ue7ba',10,ZLOTO).pack(side='right',padx=px(6))
+            if any(q['obrot']<1500 for q in l): tekst(K.w,'Znak ostrzeżenia: mały obrót, cena niepewna.',11,kol=SZARY).pack(anchor='w',pady=(px(4),0))
+        bc=[q['nazwa'] for q in r['rzeczy'] if q['cena'] is None]
+        if r['nieznane'] or bc:
+            K=Karta(b);K.pack(fill='x');tekst(K.w,f"Bez ceny: {len(r['nieznane'])+len(bc)}. Najedź, Ctrl+C i {s.u['klawisze']['cena']}",12,kol=ZLOTO).pack(anchor='w')
+            if bc: tekst(K.w,', '.join(bc),11,kol=SZARY,justify='left',wraplength=px(300)).pack(anchor='w')
+            f=tk.Frame(K.w,bg=KARTA);f.pack(anchor='w',pady=(px(6),0));b.foto=[]
+            for m in r['miniatury']: m=m.copy();m.thumbnail((px(36),px(72)));b.foto.append(ImageTk.PhotoImage(m));tk.Label(f,image=b.foto[-1],bg=KARTA,bd=0).pack(side='left',padx=(0,px(5)))
+    def sprawdz_wersje(s):
+        if not os.environ.get('POMOCNIK_TEST'): threading.Thread(target=lambda:s.q.put(('wersja',aktualizacja.sprawdz())),daemon=True).start()
+    def aktualizuj(s):
+        """tylko po kliknieciu: pobiera, sprawdza sume kontrolna, podmienia pliki i uruchamia program ponownie"""
+        def r():
+            try: aktualizacja.zainstaluj(aktualizacja.pobierz(s.nowsza));e=None
+            except aktualizacja.BladAktualizacji as x: e=str(x)
+            except Exception: open('blad.txt','a',encoding='utf8').write(traceback.format_exc()+'\n');e='Aktualizacja się nie udała'
+            s.q.put(('akt',e))
+        s.powiadom('Pobieram nową wersję…','\ue896',None,8000);threading.Thread(target=r,daemon=True).start()
     def ok_eksp(s,g,b):
         ikona(g,'\ue707',15,St.akcent).pack(side='left',padx=(px(2),px(9)));tekst(g,s.stan or 'Ekspedycja',12,True,anchor='w').pack(side='left')
         for o in sorted((o for o in s.kam if o.get('runy')),key=lambda o:(-bool(o.get('trasa')),-o['war'][0]))[:4]: s.kamien(b,o,True)
         if s.im is not None and getattr(s.m,'ciag',None): b.foto=ImageTk.PhotoImage(zaokr(s.im.rysuj(px(372),px(420 if s.duza_ else 320),zn=(.5 if s.duza_ else .6)*St.s),1));tk.Label(b,image=b.foto,bg=TLO,bd=0).pack()
     # ---------- praca w tle
     def klawisze(s):
-        s.watek=ctypes.windll.kernel32.GetCurrentThreadId();K=['widok','cena','nowa'];R=ctypes.windll.user32
+        s.watek=ctypes.windll.kernel32.GetCurrentThreadId();K=['widok','cena','nowa','skan'];R=ctypes.windll.user32
         def rej():
             z=[]
             for i,k in enumerate(K,1):
@@ -317,6 +357,9 @@ class Okno(tk.Tk):
                 im,b=zlap();s.q.put(('dym',(b,'\ue7ba',ZLOTO) if b else ('Zrzut zrobiony','\ue722',None)))
                 if im: s.zad.put(('widok',im))
             elif m.wParam==2: s.zad.put(('cena',nowa_kopia()))
+            elif m.wParam==4:
+                im,b=zlap();s.q.put(('dym',(b,'\ue7ba',ZLOTO) if b else ('Liczę…','\ue719',None)))
+                if im: s.zad.put(('skan',im))
             else: s.zad.put(('nowa',None));s.q.put(('dym',('Nowa ekspedycja','\ue72c',None)))
     def swieze(s,co=60000,proba=300):
         """ceny starsze niz 30 minut pobiera w tle; po nieudanej probie czeka 5 minut"""
@@ -336,10 +379,17 @@ class Okno(tk.Tk):
                 elif co=='nowa': s.m=M.Mapa();s.wybor={};s.q.put(('plan',(None,[],'',False)))
                 elif co=='cena':
                     if s.c is None: s.c=ceny()
-                    w=wycen(x or '',s.c)
+                    w=wycen(x or '',s.c,PROFILE.get(s.u['postac']))
                     if w and (w.get('pyt') or w.get('rzadki')) and not w['cena']: w['szuka']=True;w['nr']=time.time();w['lup']=s.zbiera
                     s.q.put(('cena',w))   # najpierw okienko, dopiero potem szukanie
                     if w and w.get('szuka'): threading.Thread(target=s.rynek,args=(dict(w),),daemon=True).start()
+                elif co=='skan':
+                    if s.c is None: s.c=ceny()
+                    r=skrytka.skanuj(x,s.c);s.zachowaj(skrytka.norm(x).crop((0,0,890,1100)),8,'dane/skany');s.q.put(('skan',r))
+                    for q in [q for q in r['rzeczy'] if q['nazwa'] in skrytka.ikonki.BILETY and q['cena'] is None]:   # bilety do Ascendancy: najtansza oferta z rynku
+                        try: w=rynek.oferty([_pyt(q['nazwa'])],s.c)
+                        except Exception: break
+                        if w: q.update(cena=w['cena'],razem=w['cena']*q['ile'],obrot=1e9,od=True);r['suma']+=q['razem'];r['rzeczy'].sort(key=lambda q:-q['razem']);s.q.put(('skan+',r))
                 elif co=='widok':
                     s.zachowaj(x);mial=bool(s.m.ob);dok=s.m.widok(x,trzymaj=s.duza_)
                     if mial and not dok and s.duza_: s.q.put(('dym',('Nie łączę tego widoku. Cofnij się bliżej',  '\ue7ba',ZLOTO,3500)));continue
@@ -348,10 +398,10 @@ class Okno(tk.Tk):
                 elif co=='licz' and s.m.ob: s.licz(False)
             except Exception as e:
                 open('blad.txt','a',encoding='utf8').write(traceback.format_exc()+'\n');s.q.put(('dym',(f'Coś nie wyszło: {type(e).__name__}','\ue7ba',CZERWIEN)))
-    def zachowaj(s,im,ile=12):
+    def zachowaj(s,im,ile=12,k='dane/ostatnie'):
         """ostatnie widoki tylko na tym komputerze, zeby dalo sie odtworzyc blad"""
         try:
-            k='dane/ostatnie';os.makedirs(k,exist_ok=True);im.save(f'{k}/{int(time.time()*1000)}.jpg',quality=92)
+            os.makedirs(k,exist_ok=True);im.save(f'{k}/{int(time.time()*1000)}.jpg',quality=92)
             for f in sorted(os.listdir(k))[:-ile]: os.remove(f'{k}/{f}')
         except Exception: pass
     def rynek(s,w):
@@ -395,6 +445,18 @@ class Okno(tk.Tk):
                     s.zajete=x
                     if x: s.powiadom('Klawisz zajęty: '+', '.join(x),'\ue7ba',ZLOTO,3500)
                 elif co=='auto': s.powiadom('Zapisane' if x[1] else 'Nie udało się zmienić startu','\ue73e' if x[1] else '\ue7ba',ZIELEN if x[1] else CZERWIEN)
+                elif co=='skan':
+                    if not x['pol']: s.powiadom('Nie widzę tu przedmiotów. Otwórz skrytkę','\ue7ba',ZLOTO,2500)
+                    else: s.ost=None;s.okienko('skan',lambda g,b:s.ok_skan(g,b,x))
+                elif co=='skan+':
+                    if s.rodzaj=='skan' and s.wynik and s.wynik.winfo_exists(): s.okienko('skan',lambda g,b:s.ok_skan(g,b,x))
+                elif co=='wersja':
+                    s.nowsza=x
+                    if x: s.powiadom(f"Jest nowa wersja {x['wersja']}. Zobacz Ustawienia",'\ue896',ZIELEN,5000)
+                    if s.sek=='ust': s.sek=None;s.idz('ust',False)
+                elif co=='akt':
+                    if x: s.powiadom(x,'\ue7ba',CZERWIEN,6000);s.sek=='ust' and (setattr(s,'sek',None),s.idz('ust',False))
+                    else: aktualizacja.uruchom_ponownie();s.koniec();return
                 elif co=='cena2':
                     # dopisz wynik z rynku; okienka juz zamknietego albo z innym przedmiotem nie ruszaj
                     s.u['historia']=[x if h.get('nr')==x['nr'] else h for h in s.u['historia']];s.zapisz()

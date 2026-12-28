@@ -7,8 +7,9 @@ Liczy wszystko na tym komputerze, bez AI i bez tokenów. Uruchom: `Start.bat`.
 | **F9** | Dodaje widok ekspedycji: kamienie, nagrody, ceny, skrzynie, plan ładunków. Obejdź teren i naciśnij F9 w każdym miejscu. |
 | **F10** | Cena przedmiotu. Najpierw najedź na przedmiot i wciśnij Ctrl+C. |
 | **F8** | Nowa ekspedycja, czyści mapkę. |
+| **F7** | Wartość otwartej zakładki skrytki: suma i co sprzedać najpierw. |
 
-Po F9 i F10 wynik pojawia się w małym okienku nad grą. Zostaje, dopóki go nie zamkniesz, i można je przesunąć. Klawisze zmienisz w Ustawieniach.
+Po F7, F9 i F10 wynik pojawia się w małym okienku nad grą. Zostaje, dopóki go nie zamkniesz, i można je przesunąć. Klawisze zmienisz w Ustawieniach.
 
 ## Sekcje
 - **Ekspedycja:** kamienie, nagrody i mapka z planem.
@@ -21,8 +22,18 @@ Po F9 i F10 wynik pojawia się w małym okienku nad grą. Zostaje, dopóki go ni
 - Ustaw **Tier** i liczbę **ładunków**, a w dużej poziom obszaru i premie do zasięgu.
 - Kliknięcie w inną nagrodę na liście wybiera ją i przelicza plan.
 - Kolory skrzyń na mapce: szary to biała, niebieski to niebieska, złoty to żółta. Plan najchętniej idzie po żółte.
+- Plan omija ściany, skały i łódki widoczne na minimapie (fioletowe kropki na mapce).
 - Na mapce lewy klik dodaje skrzynię albo wyłącza i włącza znak, a prawy klik dodaje bossa.
 - Waystone.y i rzadkie przedmioty program porównuje z ofertami na oficjalnym rynku. To ceny wystawienia, a nie sprzedaży.
+
+## Waystone'y
+Ctrl+C na mapie i F10: oprócz ceny zobaczysz „Możesz wchodzić”, „Ostrożnie” albo „Nie wchodź” i powody. Postać wybierasz w Ustawieniach. Progi to szacunek, a nie dane z gry.
+
+## Skrytka
+F7 czyta tylko otwartą zakładkę. Sprawdzone na zakładce z walutami. Sprzęt i przedmioty bez ceny pokazuje osobno, wtedy użyj Ctrl+C i F10.
+
+## Aktualizacje
+Przy starcie program pyta GitHuba o nową wersję. Zaktualizujesz ją przyciskiem w Ustawieniach, bez Twojej zgody nic się nie pobiera. Ustawienia i łupy zostają.
 
 ## Zasady gry
 Jedno naciśnięcie klawisza to jeden odczyt ekranu albo schowka. Program nic nie klika w grze i nie czyta jej pamięci ani plików.

@@ -43,7 +43,7 @@ Spisane 2026-12-28 z poradników i danych gry. Kod: `duza.py`.
 - Czarna chorągiewka z białym wzorem to skrzynia z walutą. Sprawdzone na zrzucie z 2026-12-28.
 
 ## Czego nie wie
-- Przeszkód na ziemi i czerwonych flag z potworami.
+- Czerwonych flag z potworami i przeszkód, których nie ma na minimapie.
 - Rzadszych rodzajów skrzyń nie sprawdzono na żywo: runy, gemy, fragmenty, esencje, broń, zbroja, stare ligi. Boss i relikt też nie.
 - Kamienia z 3 kółkami powyżej poziomu 74 nie ma w tabeli. Pokazuje wtedy nagrody z 74.
 

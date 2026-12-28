@@ -1,5 +1,6 @@
 """Cena przedmiotu ze skopiowanego opisu (Ctrl+C w grze). Na rynek ida tylko nazwa bazy i liczby do porownania."""
 import re,json,urllib.parse
+import waystone
 from ceny import LIGA
 # statystyki, ktore podnosza cene; id ze strony handlu
 STATY=[(r'\+(\d+)[^%\n]*to Level of all Spell Skills','explicit.stat_124131830','poziom wszystkich czarów'),
@@ -34,7 +35,7 @@ def czytaj(t):
         nag.append(x)
     st=re.match(r'([\d,.\s]+)/',g('Stack Size'));ile=int(re.sub(r'\D','',st[1])) if st else 1
     return dict(klasa=g('Item Class'),rzad=g('Rarity'),nazwa=nag[0] if nag else '?',baza=nag[1] if len(nag)>1 else (nag[0] if nag else ''),ile=ile,tekst=t,nieznany='Unidentified' in t)
-def wycen(t,c):
+def wycen(t,c,profil=None):
     """-> dict(tytul, cena, razem, opis, link) albo None"""
     p=czytaj(t)
     if not p: return None
@@ -59,7 +60,11 @@ def wycen(t,c):
     w=re.search(r'Waystone \(Tier (\d+)\)',t)
     if w:
         ma=[(k,int(int(x[1])*.85)) for k,o in MAPA if (x:=re.search(o+r': \+?(\d+)',t))];r=p['rzad'].lower()
-        return dict(tytul=w[0],cena=None,razem=None,ile=1,opis=_waystone(t),link=_zap(w[0],rzad=r,mapa=ma),pyt=[_pyt(w[0],rzad=r,mapa=ma)]+([_pyt(w[0],rzad=r)] if ma else []),luz='Zwykła cena tego Tier, takich samych nie ma.')
+        return dict(tytul=w[0],cena=None,razem=None,ile=1,**_waystone(t,profil),link=_zap(w[0],rzad=r,mapa=ma),pyt=[_pyt(w[0],rzad=r,mapa=ma)]+([_pyt(w[0],rzad=r)] if ma else []),luz='Zwykła cena tego Tier, takich samych nie ma.')
+    if p['baza'] in('Inscribed Ultimatum','Djinn Barya') or n in('Inscribed Ultimatum','Djinn Barya'):   # cena zalezy od poziomu obszaru
+        q=_pyt(p['baza'] if 'Ultimatum' in p['baza'] or 'Barya' in p['baza'] else n);l=re.search(r'Area Level: (\d+)',t)
+        if l: q['query']['filters']['misc_filters']={'filters':{'area_level':{'min':int(l[1]),'max':int(l[1])}}}
+        return dict(tytul=n,cena=None,razem=None,ile=1,opis='Bilet do Ascendancy.'+(f' Poziom {l[1]}.' if l else ''),link=link(q),pyt=[q])
     # rzadkie i magiczne: 3 najlepsze znane statystyki, 85% wartosci
     zn=[]
     for r,i,o in STATY:
@@ -71,8 +76,6 @@ def wycen(t,c):
         return dict(tytul=f'{n} ({p["baza"]})',cena=None,razem=None,ile=1,opis='Najlepsze: '+', '.join(f'{z[3]} {z[4]}' for z in zn)+'.',link=_zap(kat=KLASY[p['klasa']],staty=[(z[1],z[2]) for z in zn]),rzadki=t)
     if p['rzad']=='Normal': return dict(tytul=n,cena=None,razem=None,ile=1,opis='Biała baza.',link=_zap(p['baza'].replace('Superior ',''),rzad='normal'),pyt=[_pyt(p['baza'].replace('Superior ',''),rzad='normal')])
     return dict(tytul=f'{n} ({p["baza"]})',cena=None,razem=None,ile=1,opis='Nie ma w nim znanych cennych statystyk.',link=_zap(p['baza']) if p['rzad']=='Rare' else None,**({'rzadki':t} if p['rzad'] in('Rare','Magic') and not p['nieznany'] else {}))
-ZLE=[('maximum Player Resistances|maximum Resistances','obniżone maksymalne odporności'),('Extra Chaos','dodatkowe obrażenia chaosem'),('Cursed with Temporal','Temporal Chains na Tobie'),('Chilled Ground','lodowata ziemia'),('less Recovery|less Cooldown','słabsze odnawianie'),('less effect of Curses','słabsze klątwy'),('Critical','mocne Crity')]
-def _waystone(t):
-    z=[o for r,o in ZLE if re.search(r,t)];r=re.search(r'Revives Available: (\d+)',t);d=re.search(r'Waystone Drop Chance: \+?(\d+)',t)
-    m=len([x for x in t.split('\n') if x.strip().startswith('{')])
-    return ' '.join(filter(None,[f'Wskrzeszenia: {r[1]}.' if r else '',f'Szansa na Waystone\'y +{d[1]}%.' if d else '','Uważaj: '+', '.join(z)+'.' if z else 'Bez groźnych modyfikatorów z mojej listy.']))
+def _waystone(t,profil):
+    r=waystone.ocen(t,profil) or dict(werdykt='uwazaj',opis='Nie umiem przeczytać tej mapy.',zle=[],dobre=[],nieznane=[],wskrzeszenia=None);w=r['wskrzeszenia']
+    return dict(werdykt=r['werdykt'],zle=[list(z) for z in r['zle']],opis=' '.join(filter(None,[f'Wskrzeszenia: {w}.' if w is not None and w>1 else '','Zyskujesz: '+', '.join(r['dobre'])+'.' if r['dobre'] else '','Nie znam: '+'; '.join(r['nieznane'])+'.' if r['nieznane'] else '','' if r['zle'] else r['opis']])))

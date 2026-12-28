@@ -6,7 +6,7 @@ from PIL import Image,ImageGrab;import win32gui,win32ui
 l=importlib.machinery.SourceFileLoader('pom','pomocnik.pyw');sp=importlib.util.spec_from_loader('pom',l);P=importlib.util.module_from_spec(sp);l.exec_module(P)
 P.DOM['geo']='1040x760+-6000+0';P.Okno.klawisze=lambda s:None;P.Okno.ekran=lambda s:(-4000,0,2000)
 P.rynek.oferty=lambda q,c:dict(cena=19,ceny=[19,19,20,22,25],ile=937,nr=0,link='x')
-P.Okno.zachowaj=lambda s,i:None
+P.Okno.zachowaj=lambda s,i,*a:None
 w=P.Okno()
 def foto(o,n):
     o.update();h=P.ui.uchwyt(o);a,b,c,d=win32gui.GetWindowRect(h);W,H=c-a,d-b;dc=win32ui.CreateDCFromHandle(win32gui.GetWindowDC(h));m=dc.CreateCompatibleDC();bm=win32ui.CreateBitmap();bm.CreateCompatibleBitmap(dc,W,H);m.SelectObject(bm);ctypes.windll.user32.PrintWindow(h,m.GetSafeHdc(),2);Image.frombuffer('RGB',(W,H),bm.GetBitmapBits(True),'raw','BGRX',0,1).save(f'testy/_o_{n}.png')

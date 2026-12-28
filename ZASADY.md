@@ -51,7 +51,10 @@ Czerwone flagi (potwory) mogą dać Logbook za ok. 22 Ex, ale szansy nikt nie po
 - Kamień z groźną koroną raczej później, bo wzmacnia potwory odkopane po nim.
 - Kamień na ostatnim ładunku ma mały minus.
 - Opłacalny kamień, który się nie zmieścił, ma napis „Poza trasą”.
-- Program nie zna przeszkód na ziemi. Jeśli gra nie pozwala postawić ładunku, przesuń go.
+- Ściany, skały i łódki czyta z fioletowych konturów na minimapie. Ładunek nie stanie w ścianie, a połączenie nie przejdzie przez nią. Plan szuka drogi dookoła.
+- Nick gracza na minimapie nie jest ścianą. To, co zasłania, uzupełniają inne widoki.
+- Nieodkryty kawałek mapy nie ma jeszcze ścian. Podejdź bliżej i dodaj kolejny widok.
+- Przeszkód, których nie ma na minimapie, program nie zna. Wtedy przesuń ładunek.
 
 ## 6. Ceny
 - Orby, runy, tablety i unikaty: poe.ninja, odświeżane co 30 minut.
