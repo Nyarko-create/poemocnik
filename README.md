@@ -12,7 +12,7 @@ Po F9 i F10 wynik pojawia się w małym okienku nad grą. Zostaje, dopóki go ni
 
 ## Sekcje
 - **Ekspedycja:** kamienie, nagrody i mapka z planem.
-- **Ceny:** ostatnio sprawdzone przedmioty.
+- **Ceny:** ostatnio sprawdzone przedmioty. Ceny z poe.ninja odświeżają się same co 30 minut.
 - **Ustawienia:** widoczność okna i okienek, zawsze na wierzchu, klawisze, wielkość tekstu, kolor, animacje, start z Windowsem.
 
 ## Obsługa ekspedycji

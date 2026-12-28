@@ -48,7 +48,7 @@ class Okno(tk.Tk):
         s.q=queue.Queue();s.zad=queue.Queue();s.m=M.Mapa();s.c=None;s.wybor={};s.im=None;s.kam=[];s.stan='';s.dym=None;s.wynik=None;s.rodzaj=None;s.sek=None;s.lapie=None;s.watek=0;s.zajete=[]
         s.tier_,s.ile_,s.boss_=s.u['tier'],s.u['ile'],s.u['boss'];s.buduj('eksp')
         s.protocol('WM_DELETE_WINDOW',s.koniec);s.bind('<Key>',s.nowy_klawisz)
-        threading.Thread(target=s.klawisze,daemon=True).start();threading.Thread(target=s.praca,daemon=True).start();s.zad.put(('ceny',False));s.after(40,s.petla)
+        threading.Thread(target=s.klawisze,daemon=True).start();threading.Thread(target=s.praca,daemon=True).start();s.zad.put(('ceny',False));s.after(40,s.petla);s.after(60000,s.swieze)
         s.attributes('-alpha',0.,'-topmost',s.u['wierzch']);s.deiconify();s.update_idletasks();ciemna_belka(s);ukryj_na_zrzucie(s);anim(s,220,lambda t:s.attributes('-alpha',t*s.u['krycie']/100))
     # ---------- ustawienia
     def styl(s): St.s=s.u['tekst']*s.winfo_fpixels('1i')/96;St.akcent=AKCENTY.get(s.u['akcent'],AKCENTY['Fiolet']);St.ruch=s.u['ruch'];ui._run.clear()
@@ -236,6 +236,16 @@ class Okno(tk.Tk):
                 if im: s.zad.put(('widok',im))
             elif m.wParam==2: s.zad.put(('cena',schowek()))
             else: s.zad.put(('nowa',None));s.q.put(('dym',('Nowa ekspedycja','\ue72c',None)))
+    def swieze(s,co=60000,proba=300):
+        """ceny starsze niz 30 minut pobiera w tle; po nieudanej probie czeka 5 minut"""
+        def pob():
+            stare=s.c['czas']
+            try: n=ceny()
+            except Exception: return
+            if n['czas']>stare and n['czas']>s.c['czas']: s.c=n;s.q.put(('ceny',False))
+        t=time.time()
+        if s.c and t-s.c['czas']>1800 and t-getattr(s,'_proba',0)>proba: s._proba=t;threading.Thread(target=pob,daemon=True).start()
+        s.after(co,s.swieze)
     def praca(s):
         while True:
             co,x=s.zad.get()
