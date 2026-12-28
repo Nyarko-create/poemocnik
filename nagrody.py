@@ -9,6 +9,9 @@ LOTERIA=('Unique','Random','Rare Unique')
 def nagrody(runy,korona,poziom,c):
     """runy: lista nazw lub None. Zwraca liste slownikow od najdrozszej."""
     g=c['gielda'];ku=c.get('kurs') or {};o=[]
+    # kamien z 3 kolkami ma w tabeli nagrody tylko do poziomu 74, a w duzej trafia sie i wyzej: wtedy najblizszy znany poziom
+    z=[(k['od'],k['do']) for k in KOMB if len(k['runy'])==len(runy)]
+    if z: poziom=min(max(poziom,min(a for a,_ in z)),max(b for _,b in z))
     for k in KOMB:
         r=k['runy']
         if len(r)!=len(runy) or not k['od']<=poziom<=k['do']: continue

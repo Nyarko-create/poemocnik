@@ -27,7 +27,7 @@ class Lupy:
         s.zapisz()
     def z_planu(s,ob,duza=False):
         """ile skrzyn i jakie nagrody byly na trasie"""
-        t=[o for o in ob if o.get('trasa')];s.teraz.update(duza=bool(duza),skrzynie=sum(o['typ']=='skrzynia' and not o.get('zloto') for o in t),zlote=sum(o['typ']=='skrzynia' and bool(o.get('zloto')) for o in t),boss=int(any(o['typ']=='boss' for o in t)),
+        t=[o for o in ob if o.get('trasa')];s.teraz.update(duza=bool(duza),skrzynie=sum(o['typ']=='skrzynia' and not o.get('zloto') for o in t),zlote=sum(o['typ']=='skrzynia' and bool(o.get('zloto')) for o in t),boss=int(not duza and any(o['typ']=='boss' for o in t)),
             nagrody=[o['nag'][o['j']]['nazwa'] for o in t if o['typ']=='kamien' and o.get('nag')]);s.zapisz()
     def zakoncz(s): s.lista.append({**s.teraz,'czas':time.time()});s.teraz=nowa();s.zapisz()
     @staticmethod

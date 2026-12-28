@@ -70,3 +70,5 @@ Czerwone flagi (potwory) mogą dać Logbook za ok. 22 Ex, ale szansy nikt nie po
 - Widok, którego nie da się dokleić, jest pomijany, a mapka zostaje. Nową zaczyna się klawiszem F8 albo zmianą trybu.
 - Nowy widok jest porównywany ze wszystkimi wcześniejszymi, nie tylko z ostatnimi.
 - Łupy z dużych nie zmieniają wartości skrzyń w zwykłych.
+- Iks na mapie to tu nie boss, tylko „BONUS”, np. Sulphite Stalagmite: +20% Rarity z potworów dla tego i wszystkich późniejszych ładunków. Liczę go za 10 Ex (założenie) i wolę wcześniej na trasie.
+- Kamień z 3 kółkami ma w tabeli nagrody tylko do poziomu 74. Na wyższym poziomie aplikacja pokazuje nagrody z 74.

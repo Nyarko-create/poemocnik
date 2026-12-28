@@ -16,6 +16,7 @@ from ceny import ceny
 from przedmiot import wycen
 UST=os.environ.get('POMOCNIK_UST','dane/ustawienia.json')
 DOM=dict(duza=False,ile_duza=15,poziom=65,zasieg=0,wybuch=0,geo='1040x760+120+80',tier=10,ile=5,boss=True,wierzch=False,krycie=100,krycie_okienek=96,klawisze=dict(widok='F9',cena='F10',nowa='F8'),tekst=1.0,akcent='Fiolet',ruch=True,poz=[24,150],historia=[])
+PREMIA=10   # Ex za iks w duzej (np. Sulphite Stalagmite, +20% Rarity): zalozenie
 ZLOTA_DUZA=60   # Ex: w duzej zlote skrzynie czesto daja Divine, dokladnej szansy nikt nie podal
 OPISY=dict(widok=('Dodaj widok ekspedycji','\ue722'),cena=('Pokaż cenę przedmiotu','\ue8ec'),nowa=('Zacznij nową ekspedycję','\ue72c'))
 def wczytaj():
@@ -120,7 +121,7 @@ class Okno(tk.Tk):
         g=tk.Frame(p,bg=TLO);g.pack(fill='x',padx=px(26),pady=(0,px(12)));L=lambda t,k,od,do,**x:Licznik(g,t,s.u[k],od,do,lambda v:s.ustaw(k,v),**x).pack(side='left',padx=(0,px(16)))
         if d: L('Poziom','poziom',60,90);L('Ładunki','ile_duza',1,40);L('Zasięg +','zasieg',0,100,krok=5,kon='%');L('Wybuch +','wybuch',0,100,krok=5,kon='%')
         else: L('Tier','tier',1,16);L('Ładunki','ile',1,12)
-        tekst(g,'Boss',12,kol=SZARY).pack(side='left',padx=(0,px(8)));Przelacznik(g,s.u['boss'],lambda v:s.ustaw('boss',v)).pack(side='left')
+        tekst(g,'Bonusy' if d else 'Boss',12,kol=SZARY).pack(side='left',padx=(0,px(8)));Przelacznik(g,s.u['boss'],lambda v:s.ustaw('boss',v)).pack(side='left')
         s.st=tekst(p,s.stan,12,kol=SZARY,anchor='w');s.st.pack(fill='x',padx=px(26),pady=(0,px(10)));s.cialo=tk.Frame(p,bg=TLO);s.cialo.pack(fill='both',expand=True,padx=px(26),pady=(0,px(20)));s.rys_eksp()
     def rys_eksp(s):
         if s.sek!='eksp' or not s.cialo.winfo_exists(): return
@@ -361,7 +362,7 @@ class Okno(tk.Tk):
                 pew=[(a['cena']*(.65 if a['uwaga'] else 1),-q) for q,a in enumerate(n) if a['cena'] and not a['loteria']];j=-max(pew)[1] if pew else 0
             o['j']=j
             if n: a=n[j];v=a['cena'] or (25 if a['loteria'] else 0);d=v>=2.5;o.update(dobry=d,opis=(ex(a['cena'],s.c['kurs']) if a['cena'] else 'loteria') if d else 'pomiń',kolor=(40,150,90) if d else (110,110,110),war=(v if d else -2,bool(a['uwaga'])))
-        c=s.m.plan(lambda o:o['war'],s.ile_,zasieg=s.zas_,boss=s.boss_,pr=s.pr_,zlota=max(ZLOTA_DUZA,M.EX['zlota']) if s.duza_ else None);det=any(o['typ']=='deto' for o in s.m.ob)
+        c=s.m.plan(lambda o:o['war'],s.ile_,zasieg=s.zas_,boss=s.boss_,pr=s.pr_,zlota=max(ZLOTA_DUZA,M.EX['zlota']) if s.duza_ else None,premia=PREMIA if s.duza_ else None);det=any(o['typ']=='deto' for o in s.m.ob)
         if not s.m.ob:
             s.q.put(('dym',('Nie widzę tu ekspedycji','\ue7ba',ZLOTO)));s.q.put(('plan',(None,[],'',False)));return
         t=f'Plan: {len(c)} ładunków' if c and len(c)>4 else f'Plan: {len(c)} ładunki' if len(c)>1 else 'Plan: 1 ładunek' if c else 'Poszukaj detonatora' if not det else 'Brak planu'

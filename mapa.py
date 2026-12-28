@@ -76,7 +76,7 @@ def dopasuj(A,B,k=3):
     return o
 
 class Mapa:
-    def __init__(s): s.ob=[];s.tlo=[];s.sc=[];s.srodek=np.zeros(2);s.nr=0;s.pr=PR;s.stara=None;s.wrocil=False
+    def __init__(s): s.ob=[];s.tlo=[];s.sc=[];s.srodek=np.zeros(2);s.nr=0;s.pr=PR;s.iks='BOSS';s.stara=None;s.wrocil=False
     def _dodaj(s,typ,p,**k):
         prog={'skrzynia':4.5,'kamien':6,'boss':6,'deto':8}[typ]
         for o in s.ob:
@@ -110,15 +110,16 @@ class Mapa:
             if any(abs(x-q['x'])<30*len(q['runy']) and abs(y-q['y'])<20 for q in pan): continue
             s._dodaj('skrzynia',c+na_plask(x,y+dy),zloto=zl)
         s.tlo.append((n,c.copy()));s.sc.append((sc,c.copy()));return dok
-    def plan(s,wartosc,ile=5,zasieg=ZASIEG,boss=True,pr=PR,zlota=None):
+    def plan(s,wartosc,ile=5,zasieg=ZASIEG,boss=True,pr=PR,zlota=None,premia=None):
         """wartosc(kamien)->(Ex,grozny). Ciag od detonatora; kamien z grozna korona raczej pozniej."""
-        s.pr=pr;det=next((o for o in s.ob if o['typ']=='deto'),None);s.ciag=[]
+        # premia: w duzej ekspedycji iks to nie boss, tylko obiekt wzmacniajacy lupy z niego i z pozniejszych ladunkow
+        s.pr=pr;s.iks='BOSS' if premia is None else 'BONUS';det=next((o for o in s.ob if o['typ']=='deto'),None);s.ciag=[]
         if det is None: return []
         cel=[]
         for o in s.ob:
             if o['typ']=='deto' or o.get('poza'): continue
             if o['typ']=='kamien': w,gr=wartosc(o)
-            elif o['typ']=='boss': w,gr=(EX['boss'] if boss else -30),False
+            elif o['typ']=='boss': w,gr=((EX['boss'] if boss else -30) if premia is None else premia if boss else 0),False
             else: w,gr=((zlota or EX['zlota']) if o.get('zloto') else EX['skrzynia']),False
             cel.append((o['p'],w,gr,o['typ']))
         P=[c[0] for c in cel if c[1]>0];kan=list(P)
@@ -142,7 +143,7 @@ class Mapa:
         lim=420 if ile<8 else 900
         if len(kan)>lim: kan=kan[:len(P)]+[kan[i] for i in np.linspace(len(P),len(kan)-1,max(0,lim-len(P))).astype(int)]
         kan=waz+kan
-        kan=np.array(kan);T=np.array([c[0] for c in cel]);W=np.array([c[1] for c in cel],float);gr=np.array([c[2] for c in cel]);kam=np.array([c[3]=='kamien' for c in cel])
+        kan=np.array(kan);T=np.array([c[0] for c in cel]);W=np.array([c[1] for c in cel],float);gr=np.array([c[2] for c in cel]);kam=np.array([c[3]=='kamien' for c in cel]);bon=np.array([premia is not None and boss and c[3]=='boss' for c in cel],np.float32)
         d=np.hypot(kan[:,None,0]-T[None,:,0],(kan[:,None,1]-T[None,:,1])*1.12)
         zas=(d<pr*.88);zas[:,W<0]=(d<pr*1.12)[:,W<0]   # chciane z zapasem, niechciane z marginesem
         kk=np.hypot(kan[:,None,0]-kan[None,:,0],(kan[:,None,1]-kan[None,:,1])*1.12);kd=np.array([odl(k,det['p']) for k in kan])
@@ -156,7 +157,7 @@ class Mapa:
                 else: J=np.nonzero(kd<=zasieg)[0];dd=kd[J]
                 if not len(J): continue
                 nz=(~z).astype(np.float32);zy=zf[J]@(Wf*nz);cos=zf[J]@nz>.5;groz=zf[J]@(gr*nz).astype(np.float32)>.5
-                q=w+zy-.4*~cos-.005*dd-.5*zost*groz;ok=cos|((zost>0)&(dd>=zasieg*.5));J,q=J[ok],q[ok]
+                q=w+zy-.4*~cos-.005*dd-.5*zost*groz+.5*zost*(zf[J]@(bon*nz));ok=cos|((zost>0)&(dd>=zasieg*.5));J,q=J[ok],q[ok]
                 if not len(J): continue
                 r=q+(np.where(hop[J]<=zost,ob[J],0)*nz[cen]).max(1,initial=0) if zost and len(cen) else q
                 for k in (np.argpartition(-r,40)[:40] if len(r)>40 else range(len(r))): nowe.append((r[k],q[k],c,J[k],z))
@@ -175,7 +176,7 @@ class Mapa:
         return s.ciag
     def kopia(s):
         """migawka do rysowania w innym watku"""
-        m=Mapa();m.ob=[dict(o) for o in s.ob];m.ciag=list(getattr(s,'ciag',[]));m.tlo=list(s.tlo);m.pr=s.pr;return m
+        m=Mapa();m.ob=[dict(o) for o in s.ob];m.ciag=list(getattr(s,'ciag',[]));m.tlo=list(s.tlo);m.pr=s.pr;m.iks=s.iks;return m
     def rysuj(s,mw=1300,mh=900,skala=11.,zn=1.):
         pk=[o['p'] for o in s.ob]+list(getattr(s,'ciag',[]))
         if not pk: return None
@@ -198,7 +199,7 @@ class Mapa:
             q=X(o['p'])
             if o.get('poza'): d.ellipse((q[0]-9*zn,q[1]-9*zn,q[0]+9*zn,q[1]+9*zn),fill=(70,70,70),outline=(150,150,150),width=2);t(q,'–',(180,180,180),13);continue
             if o['typ']=='skrzynia': d.rectangle((q[0]-10*zn,q[1]-10*zn,q[0]+10*zn,q[1]+10*zn),fill=(200,150,0) if o.get('zloto') else (60,60,95),outline='white',width=2);t(q,'S',n=13)
-            elif o['typ']=='boss': d.ellipse((q[0]-16*zn,q[1]-16*zn,q[0]+16*zn,q[1]+16*zn),fill=(140,50,200),outline='white',width=3);t(q,'X');t((q[0],q[1]+27*zn),'BOSS',(220,150,255),15)
+            elif o['typ']=='boss': d.ellipse((q[0]-16*zn,q[1]-16*zn,q[0]+16*zn,q[1]+16*zn),fill=(140,50,200),outline='white',width=3);t(q,'X');t((q[0],q[1]+27*zn),s.iks,(220,150,255),15)
             elif o['typ']=='deto': d.rectangle((q[0]-12*zn,q[1]-12*zn,q[0]+12*zn,q[1]+12*zn),fill=(230,150,0),outline='white',width=3);t((q[0],q[1]+24*zn),'DETONATOR',(255,205,0),14)
             else: d.polygon([(q[0],q[1]-18*zn),(q[0]+16*zn,q[1]),(q[0],q[1]+18*zn),(q[0]-16*zn,q[1])],fill=o.get('kolor',(110,110,110)),outline='white',width=3);t(q,o.get('litera','?'));t((q[0],q[1]-30*zn),o.get('opis',''),(130,255,160) if o.get('dobry') else 'white',14)
         for i,p in enumerate(ci,1): q=X(p);d.ellipse((q[0]-16*zn,q[1]-16*zn,q[0]+16*zn,q[1]+16*zn),fill=(215,30,30),outline='white',width=3);d.text(q,str(i),fill='white',font=f(20),anchor='mm')
