@@ -1,4 +1,4 @@
-"""Cena przedmiotu ze skopiowanego opisu (Ctrl+C w grze). Tekst jest tylko czytany, nigdzie nie wysylany."""
+"""Cena przedmiotu ze skopiowanego opisu (Ctrl+C w grze). Na rynek ida tylko nazwa bazy i liczby do porownania."""
 import re,json,urllib.parse
 from ceny import LIGA
 # statystyki, ktore podnosza cene; id ze strony handlu
@@ -12,7 +12,7 @@ STATY=[(r'\+(\d+)[^%\n]*to Level of all Spell Skills','explicit.stat_124131830',
 (r'(\d+)[^%\n]*% increased maximum Energy Shield','explicit.stat_2482852589','% Energy Shield')]
 KLASY={'Rings':'accessory.ring','Amulets':'accessory.amulet','Belts':'accessory.belt','Body Armours':'armour.chest','Gloves':'armour.gloves','Boots':'armour.boots','Helmets':'armour.helmet','Shields':'armour.shield','Foci':'armour.focus','Staves':'weapon.staff','Wands':'weapon.wand'}
 def link(q): return f'https://www.pathofexile.com/trade2/search/poe2/{urllib.parse.quote(LIGA)}?q='+urllib.parse.quote(json.dumps(q,separators=(',',':')))
-def _zap(typ=None,nazwa=None,kat=None,rzad=None,staty=()):
+def _pyt(typ=None,nazwa=None,kat=None,rzad=None,staty=(),mapa=()):
     q={'status':{'option':'securable'},'stats':[{'type':'and','filters':[{'id':i,'value':{'min':m}} for i,m in staty]}],'filters':{}}
     if typ: q['type']=typ
     if nazwa: q['name']=nazwa
@@ -20,7 +20,10 @@ def _zap(typ=None,nazwa=None,kat=None,rzad=None,staty=()):
     if kat: tf['category']={'option':kat}
     if rzad: tf['rarity']={'option':rzad}
     if tf: q['filters']['type_filters']={'filters':tf}
-    return link({'query':q,'sort':{'price':'asc'}})
+    if mapa: q['filters']['map_filters']={'filters':{k:{'min':v} for k,v in mapa}}
+    return {'query':q,'sort':{'price':'asc'}}
+def _zap(*a,**k): return link(_pyt(*a,**k))
+MAPA=[('map_bonus','Waystone Drop Chance'),('map_iir','Item Rarity'),('map_packsize','Pack Size'),('map_rare_monsters','Monster Rarity'),('map_magic_monsters','Monster Effectiveness')]
 def czytaj(t):
     t=t.replace('\r','');l=[x.strip() for x in t.split('\n') if x.strip()]
     if not l or not l[0].startswith('Item Class:'): return None
@@ -45,7 +48,7 @@ def wycen(t,c):
         if p['nieznany'] or not w:
             w=[u for u in c['unikaty'] if u[1]==p['baza'].replace('Superior ','') or u[1]==n]
             if w: return dict(tytul=f'Niezidentyfikowany unikat: {n}',cena=None,razem=None,ile=1,opis='Możliwe: '+', '.join(f'{u[0]} {u[3]:g} Ex' for u in sorted(w,key=lambda u:-u[3])[:5]),link=None)
-            return dict(tytul=n,cena=None,razem=None,ile=1,opis='Brak w poe.ninja, sprawdź na rynku.',link=_zap(p['baza'],n))
+            return dict(tytul=n,cena=None,razem=None,ile=1,opis='Unikat.',link=_zap(p['baza'],n),pyt=[_pyt(p['baza'],n)])
         w.sort(key=lambda u:u[3]);x=w[0]
         return dict(tytul=n,cena=x[3],razem=x[3],ile=1,opis=f'Ofert: {x[4]}.'+(' Tani, oddaj handlarzowi.' if x[3]<=1.5 else ' Merchant\'s Tab, sprawdź jeszcze statystyki.')+(f' Są warianty do {w[-1][3]:g} Ex.' if len(w)>1 and w[-1][3]>x[3]*1.5 else ''),link=_zap(p['baza'],n))
     m=re.search(r'(\w+ Tablet)\b',n+' '+p['baza']) if 'Tablet' in p['klasa'] or 'Tablet' in p['baza'] else None
@@ -54,7 +57,9 @@ def wycen(t,c):
         ex=[u for u in w if u[2]==p['rzad']] or w
         if ex: return dict(tytul=f'{m[1]} ({p["rzad"]})',cena=min(u[3] for u in ex),razem=min(u[3] for u in ex),ile=1,opis='Średnia dla pełnych tabletów.'+(f' Zostało użyć: {uz[1]}.' if uz else ''),link=_zap(m[1],rzad=p['rzad'].lower()))
     w=re.search(r'Waystone \(Tier (\d+)\)',t)
-    if w: return dict(tytul=w[0],cena=None,razem=None,ile=1,opis=_waystone(t),link=_zap(w[0]))
+    if w:
+        ma=[(k,int(int(x[1])*.85)) for k,o in MAPA if (x:=re.search(o+r': \+?(\d+)',t))];r=p['rzad'].lower()
+        return dict(tytul=w[0],cena=None,razem=None,ile=1,opis=_waystone(t),link=_zap(w[0],rzad=r,mapa=ma),pyt=[_pyt(w[0],rzad=r,mapa=ma)]+([_pyt(w[0],rzad=r)] if ma else []),luz='Zwykła cena tego Tier, takich samych nie ma.')
     # rzadkie i magiczne: 3 najlepsze znane statystyki, 85% wartosci
     zn=[]
     for r,i,o in STATY:
@@ -63,9 +68,9 @@ def wycen(t,c):
             tier=re.search(r'Tier: (\d+)[^\n]*\n[^\n]*'+r,t);zn.append((int(tier[1]) if tier else 5,i,max(1,int(max(x)*.85)),o,max(x)))
     zn.sort();zn=zn[:3]
     if zn and p['klasa'] in KLASY:
-        return dict(tytul=f'{n} ({p["baza"]})',cena=None,razem=None,ile=1,opis='Szukam po: '+', '.join(f'{z[3]} {z[4]}' for z in zn)+'. Porównaj kilka najtańszych.',link=_zap(kat=KLASY[p['klasa']],staty=[(z[1],z[2]) for z in zn]))
-    if p['rzad']=='Normal': return dict(tytul=n,cena=None,razem=None,ile=1,opis='Biała baza, czasem bywa droga.',link=_zap(p['baza'].replace('Superior ',''),rzad='normal'))
-    return dict(tytul=f'{n} ({p["baza"]})',cena=None,razem=None,ile=1,opis='Nie ma w nim znanych cennych statystyk.',link=_zap(p['baza']) if p['rzad']=='Rare' else None)
+        return dict(tytul=f'{n} ({p["baza"]})',cena=None,razem=None,ile=1,opis='Najlepsze: '+', '.join(f'{z[3]} {z[4]}' for z in zn)+'.',link=_zap(kat=KLASY[p['klasa']],staty=[(z[1],z[2]) for z in zn]),rzadki=t)
+    if p['rzad']=='Normal': return dict(tytul=n,cena=None,razem=None,ile=1,opis='Biała baza.',link=_zap(p['baza'].replace('Superior ',''),rzad='normal'),pyt=[_pyt(p['baza'].replace('Superior ',''),rzad='normal')])
+    return dict(tytul=f'{n} ({p["baza"]})',cena=None,razem=None,ile=1,opis='Nie ma w nim znanych cennych statystyk.',link=_zap(p['baza']) if p['rzad']=='Rare' else None,**({'rzadki':t} if p['rzad'] in('Rare','Magic') and not p['nieznany'] else {}))
 ZLE=[('maximum Player Resistances|maximum Resistances','obniżone maksymalne odporności'),('Extra Chaos','dodatkowe obrażenia chaosem'),('Cursed with Temporal','Temporal Chains na Tobie'),('Chilled Ground','lodowata ziemia'),('less Recovery|less Cooldown','słabsze odnawianie'),('less effect of Curses','słabsze klątwy'),('Critical','mocne Crity')]
 def _waystone(t):
     z=[o for r,o in ZLE if re.search(r,t)];r=re.search(r'Revives Available: (\d+)',t);d=re.search(r'Waystone Drop Chance: \+?(\d+)',t)

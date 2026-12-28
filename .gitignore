@@ -8,3 +8,4 @@ testy/*
 !testy/ucz_siec.py
 !testy/_siec.py
 !testy/_kand2.py
+dane/staty.json

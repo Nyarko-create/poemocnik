@@ -19,7 +19,7 @@ Po F9 i F10 wynik pojawia się w małym okienku nad grą. Zostaje, dopóki go ni
 - Ustaw **Tier** i liczbę **ładunków**.
 - Kliknięcie w inną nagrodę na liście wybiera ją i przelicza plan.
 - Na mapce lewy klik dodaje skrzynię albo wyłącza i włącza znak, a prawy klik dodaje bossa.
-- Rzadkich przedmiotów program nie wycenia sam. Otwiera wyszukiwanie z ich najlepszymi statystykami.
+- Waystone.y i rzadkie przedmioty program porównuje z ofertami na oficjalnym rynku. To ceny wystawienia, a nie sprzedaży.
 
 ## Zasady gry
 Jedno naciśnięcie klawisza to jeden odczyt ekranu albo schowka. Program nic nie klika w grze i nie czyta jej pamięci ani plików.

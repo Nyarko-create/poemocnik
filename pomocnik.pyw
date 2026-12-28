@@ -9,7 +9,7 @@ from ctypes import wintypes
 import numpy as np
 from PIL import ImageGrab,ImageTk,Image
 import win32gui,win32clipboard
-import mapa as M,autostart,ui
+import mapa as M,autostart,ui,rynek
 from ui import *
 from nagrody import nagrody
 from ceny import ceny
@@ -53,7 +53,7 @@ def nowa_kopia(czekaj=.5):
     time.sleep(.03);_nr[0]=nr();return schowek()
 class Okno(tk.Tk):
     def __init__(s):
-        super().__init__();s.withdraw();s.title('PoE2 Pomocnik');s.configure(bg=TLO);s.u=wczytaj();s.minsize(860,560);s.geometry(s.u['geo']);start(s);s.styl()
+        super().__init__();s.withdraw();s.title('PoE2 Pomocnik');s.configure(bg=TLO);s.u=wczytaj();[h.update(szuka=False) for h in s.u['historia']];s.ost=None;s.minsize(860,560);s.geometry(s.u['geo']);start(s);s.styl()
         s.q=queue.Queue();s.zad=queue.Queue();s.m=M.Mapa();s.c=None;s.wybor={};s.im=None;s.kam=[];s.stan='';s.dym=None;s.wynik=None;s.rodzaj=None;s.sek=None;s.lapie=None;s.watek=0;s.zajete=[]
         s.tier_,s.ile_,s.boss_=s.u['tier'],s.u['ile'],s.u['boss'];s.buduj('eksp')
         s.protocol('WM_DELETE_WINDOW',s.koniec);s.bind('<Key>',s.nowy_klawisz)
@@ -165,6 +165,10 @@ class Okno(tk.Tk):
         l=tk.Frame(g,bg=KARTA);l.pack(side='left',fill='x',expand=True);tekst(l,w['tytul'],14,True,anchor='w',justify='left',wraplength=px(300 if duzy else 520)).pack(anchor='w')
         if c and duzy: tekst(l,c,26,True,ZIELEN).pack(anchor='w',pady=(px(4),0))
         if w['ile']>1 and c: tekst(l,f"{w['ile']} × {ex(w['cena'],k)}",12,kol=SZARY).pack(anchor='w',pady=(px(2),0))
+        sz=px(300 if duzy else 520)
+        if w.get('szuka'): tekst(l,'Sprawdzam rynek…',14,True,St.akcent).pack(anchor='w',pady=(px(4),0))
+        if w.get('oferty'): tekst(l,'Oferty: '+', '.join(ex(v,k) for v in w['oferty'])+f"  (razem {w['ofert']}{'+' if w['ofert']>=10000 else ''})",12,anchor='w',justify='left',wraplength=sz).pack(anchor='w',pady=(px(4),0))
+        if w.get('rynek'): tekst(l,w['rynek'],12,kol=ZLOTO,anchor='w',justify='left',wraplength=sz).pack(anchor='w',pady=(px(4),0))
         tekst(l,w['opis'],12,kol=SZARY,anchor='w',justify='left',wraplength=px(300 if duzy else 520)).pack(anchor='w',pady=(px(4),0))
     # ---------- sekcja: ustawienia
     def str_ust(s,p):
@@ -223,6 +227,7 @@ class Okno(tk.Tk):
         g=tk.Frame(d,bg=TLO,width=px(372),height=px(38));g.pack(padx=px(12),pady=(px(8),px(4)));g.pack_propagate(False);Guzik(g,ikon='\ue711',cmd=d.zamknij,n=10,wys=28).pack(side='right');b=tk.Frame(d,bg=TLO);b.pack(fill='x',padx=px(12),pady=(0,px(10)));rob(g,b);d.przesuwny(d)
         d.update_idletasks()
         if nowe: a=s.ekran();d.pokaz(a[0]+s.u['poz'][0],a[1]+s.u['poz'][1])
+    def ok_cena(s,g,b,x): ikona(g,'\ue8ec',15,St.akcent).pack(side='left',padx=(px(2),px(9)));tekst(g,'Cena',12,True).pack(side='left');s.przedmiot(b,x,True)
     def ok_eksp(s,g,b):
         ikona(g,'\ue707',15,St.akcent).pack(side='left',padx=(px(2),px(9)));tekst(g,s.stan or 'Ekspedycja',12,True,anchor='w').pack(side='left')
         for o in sorted((o for o in s.kam if o.get('runy')),key=lambda o:-o['war'][0])[:4]: s.kamien(b,o,True)
@@ -263,7 +268,9 @@ class Okno(tk.Tk):
                 elif co=='nowa': s.m=M.Mapa();s.wybor={};s.q.put(('plan',(None,[],'',False)))
                 elif co=='cena':
                     if s.c is None: s.c=ceny()
-                    s.q.put(('cena',wycen(x or '',s.c)))
+                    w=wycen(x or '',s.c)
+                    if w and (w.get('pyt') or w.get('rzadki')) and not w['cena']: w['szuka']=True;w['nr']=time.time();threading.Thread(target=s.rynek,args=(dict(w),),daemon=True).start()
+                    s.q.put(('cena',w))
                 elif co=='widok':
                     mial=bool(s.m.ob);dok=s.m.widok(x)
                     if mial and not dok: s.wybor={};s.q.put(('dym',('Widok nie pasuje, zaczynam od nowa','\ue7ba',ZLOTO)))
@@ -271,6 +278,16 @@ class Okno(tk.Tk):
                 elif co=='licz' and s.m.ob: s.licz(False)
             except Exception as e:
                 open('blad.txt','a',encoding='utf8').write(traceback.format_exc()+'\n');s.q.put(('dym',(f'Coś nie wyszło: {type(e).__name__}','\ue7ba',CZERWIEN)))
+    def rynek(s,w):
+        w['szuka']=False
+        try:
+            rz=w.get('rzadki');pyt=rynek.rzadki(rz,rynek._staty()) if rz else w['pyt'];r=rynek.oferty(pyt,s.c) if pyt else None
+            if r:
+                w.update(cena=r['cena'],razem=r['cena'],oferty=r['ceny'],ofert=r['ile'],link=r['link']);w['rynek']=(w.get('luz') or 'To cena najtańszych podobnych. Twój może być wart więcej.') if r['nr'] or rz else ''
+            else: w['rynek']='Podobnych nikt teraz nie wystawia.'
+        except rynek.Limit: w['rynek']='Rynek prosi o przerwę. Spróbuj za kilka minut.'
+        except Exception: open('blad.txt','a',encoding='utf8').write(traceback.format_exc()+'\n');w['rynek']='Rynek nie odpowiedział.'
+        s.q.put(('cena2',w))
     def licz(s,z_gry):
         if s.c is None: s.c=ceny()
         k=[o for o in s.m.ob if o['typ']=='kamien']
@@ -300,11 +317,15 @@ class Okno(tk.Tk):
                     s.zajete=x
                     if x: s.powiadom('Klawisz zajęty: '+', '.join(x),'\ue7ba',ZLOTO,3500)
                 elif co=='auto': s.powiadom('Zapisane' if x[1] else 'Nie udało się zmienić startu','\ue73e' if x[1] else '\ue7ba',ZIELEN if x[1] else CZERWIEN)
+                elif co=='cena2':
+                    # dopisz wynik z rynku; okienka juz zamknietego albo z innym przedmiotem nie ruszaj
+                    s.u['historia']=[x if h.get('nr')==x['nr'] else h for h in s.u['historia']];s.zapisz()
+                    if s.rodzaj=='cena' and s.ost==x['nr'] and s.wynik and s.wynik.winfo_exists(): s.okienko('cena',lambda g,b:s.ok_cena(g,b,x))
+                    if s.sek=='ceny': s.sek=None;s.idz('ceny',False)
                 elif co=='cena':
                     if not x: s.powiadom('Najedź na przedmiot i skopiuj go (Ctrl+C)','\ue7ba',ZLOTO,2500);continue
                     s.u['historia']=[x]+[h for h in s.u['historia'] if h['tytul']!=x['tytul']][:29];s.zapisz()
-                    def rob(g,b): ikona(g,'\ue8ec',15,St.akcent).pack(side='left',padx=(px(2),px(9)));tekst(g,'Cena',12,True).pack(side='left');s.przedmiot(b,x,True)
-                    s.okienko('cena',rob)
+                    s.ost=x.get('nr');s.okienko('cena',lambda g,b:s.ok_cena(g,b,x))
                     if s.sek=='ceny': s.sek=None;s.idz('ceny',False)
                 else:
                     s.im,s.kam,s.stan,gra=x;s.rys_eksp()
