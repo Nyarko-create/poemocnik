@@ -28,6 +28,9 @@ Jedno naciśnięcie klawisza to jeden odczyt ekranu albo schowka. Program nic ni
 
 This product isn't affiliated with or endorsed by Grinding Gear Games in any way.
 
+## Ekrany
+Powstał na 3440x1440. Obsługuje też 1920x1080, 2560x1440, 1366x768, 16:10 i 32:9, ale te sprawdzono tylko na przerobionych obrazach.
+
 ## Wymagania
 Windows, Python 3.12 ze Sklepu Microsoft oraz `pip install pillow numpy scipy pywin32`.
 

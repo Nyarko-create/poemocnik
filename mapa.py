@@ -17,7 +17,15 @@ def na_plask(x,y): q=HI@[x,y,1];return (q[:2]/q[2])
 def na_ekran(u,v): q=H@[u,v,1];return (q[:2]/q[2])
 def odl(a,b): return float(np.hypot(a[0]-b[0],(a[1]-b[1])*1.12))
 
-def minimapa(n):
+SZER=1568    # wspolrzedne nizej sa dla ekranu 21:9; inne proporcje kadr() uklada na takim samym plotnie
+def kadr(im):
+    """(widok, prawy, od): gra stoi na srodku ekranu, a minimapa przy prawej krawedzi, wiec kazde ma wlasne ulozenie.
+    od = ile pustego miejsca doszlo z kazdej strony (ujemne: ekran szerszy niz 21:9)"""
+    n=S.norm(im).convert('RGB');od=round((SZER-n.width)/2)
+    if od==0 and n.width in(SZER,SZER-1): n.info['od']=0;return n,n,0
+    # 3440 px to po zmniejszeniu 1567, stad -1 przy prawej krawedzi
+    a=Image.new('RGB',(SZER,n.height));b=a.copy();a.paste(n,(od,0));b.paste(n,(SZER-1-n.width,0));a.info['od']=od;return a,b,od
+def minimapa(n,srodek=None):
     """[(typ,u,v)] wzgledem gracza; ikony przyklejone do krawedzi sa pominiete"""
     a=np.asarray(n,np.float32)[0:180,1385:1568];C={k:sum(S.ncc(a[...,i],IK[k][...,i]) for i in range(3))/3 for k in IK.files};o=[]
     nieb=(a[...,2]>140)&(a[...,2]-a[...,0]>15);nb=S.fftconvolve(nieb.astype(float),np.ones((11,11)),'same')/121
@@ -31,7 +39,7 @@ def minimapa(n):
     d=C['deto'];mx=(d==maximum_filter(d,9))&(d>.8)
     q=[(d[y,x],x+1385-GR[0],y-GR[1]) for y,x in zip(*np.nonzero(mx))];q=[z for z in q if abs(z[1])<=67 and -68<=z[2]<=66]
     if q: _,u,v=max(q);o.append(('deto',u,v))
-    c=S.ncc(S.szary(n),DET);y,x=np.unravel_index(c.argmax(),c.shape)   # podpis DETONATOR na ekranie jest pewniejszy
+    c=S.ncc(S.szary(srodek or n),DET);y,x=np.unravel_index(c.argmax(),c.shape)   # podpis DETONATOR na ekranie jest pewniejszy
     if c[y,x]>.54: o=[t for t in o if t[0]!='deto']+[('deto',*na_plask(x+8,y+75))]
     return o
 KL=np.load(os.path.join(D,'skrzynia.npz')) if os.path.exists(os.path.join(D,'skrzynia.npz')) else None
@@ -41,14 +49,17 @@ def cechy(a,x,y,dy):
     p=a[np.ix_(yy,xx)];g=p.mean(2);z=((g-g.mean())/(g.std()+4)).ravel();j=p.reshape(-1,3)[g.ravel()>=np.percentile(g,85)].mean(0)
     return np.r_[z,[(j[2]-j[0])/60,(j[1]-(j[0]+j[2])/2)/30,j.max()/80,np.log(g.std()+1)]*np.array(2.)]
 _b=zoom(ZN['duzy'],21/27,order=1)[:21,:21];WZ=[ZN['maly'],(_b-_b.mean())/_b.std(),ZN['duzy']]
-def widoczne(x,y): return 0<=x<1385 and 0<=y<650 and not(y>500 and(x<310 or x>1160)) and not(y<56 and x<110) and not(y<105 and x<48)
+def widoczne(x,y,od=0):
+    """czy w tym miejscu widac gre, a nie minimape i paski"""
+    if od and not max(od,0)+6<=x<SZER-max(od,0)-6: return False   # brzeg obrazu udaje ksztalt znaku
+    l,p=x-od,x+od;return l>=0 and p<1385 and 0<=y<650 and not(y>500 and(l<310 or p>1160)) and not(y<56 and l<110) and not(y<105 and l<48)
 def skrzynie(n,prog=0.):
     """[(wynik,x,y,ile_w_dol_do_ziemi,zloty)]: szybkie sito po ksztalcie, potem siec"""
-    ng=S.szary(n);a=np.asarray(n);C=[]
+    ng=S.szary(n);a=np.asarray(n);od=n.info.get('od',0);C=[]
     for w in WZ:
         r=w.shape[0]//2;yy,xx=np.mgrid[-r:r+1,-r:r+1];C.append(S.ncc(ng,w,np.hypot(yy,xx)<=r+.5))
     m=np.max(C,0);p=np.pad(a,((18,18),(18,18),(0,0)))
-    q=[(int(x),int(y)) for y,x in zip(*np.nonzero((m==maximum_filter(m,11))&(m>.40))) if widoczne(x,y)]
+    q=[(int(x),int(y)) for y,x in zip(*np.nonzero((m==maximum_filter(m,11))&(m>.40))) if widoczne(x,y,od)]
     if not q: return []
     w=siec.ocen(np.stack([p[y:y+36,x:x+36] for x,y in q]));z=[]
     for i in np.argsort(-w):
@@ -87,7 +98,7 @@ class Mapa:
         o=dict(typ=typ,p=np.array(p,float),**k);s.ob.append(o);return o
     def widok(s,im,pan=None,trzymaj=False):
         """dodaje jeden zrzut; zwraca True, gdy udalo sie go dokleic do poprzednich"""
-        n=S.norm(im).convert('RGB');sc=sciany(n);ik=minimapa(n);pan=S.panele(im) if pan is None else pan;iw=[];dok=True
+        n,pr,od=kadr(im);sc=sciany(pr);ik=minimapa(pr,n);pan=[{**q,'x':q['x']+od} for q in (S.panele(im) if pan is None else pan)];iw=[];dok=True
         if trzymaj:   # duza: rodzaj i miejsce kazdego celu podaje sama minimapa, sieci od choragiewek nie trzeba
             iw=DU.ikony(im);sk=[];dw=[t for t in ik if t[0]=='deto'];ik=dw+[('skrzynia' if 'RewardChest' in DU.RODZAJE.get(k,('RewardChest',))[0] else k,u,v,dict(rodzaj=k,pew=w)) for k,u,v,w,b in iw if not b and k!='deto']
         else: sk=skrzynie(n)
@@ -192,7 +203,7 @@ class Mapa:
         im=Image.new('RGB',(w,h),(26,24,30))
         for n,c in s.tlo:
             M=H@np.array([[1/skala,0,l-c[0]],[0,1/skala,g-c[1]],[0,0,1]]);M=M/M[2,2]
-            q=n.convert('RGBA');A=Image.new('L',n.size,0);dd=ImageDraw.Draw(A);dd.rectangle((0,30,1384,500),fill=255);dd.rectangle((312,500,1158,640),fill=255);dd.rectangle((0,0,115,100),fill=0);q.putalpha(A)
+            q=n.convert('RGBA');A=Image.new('L',n.size,0);dd=ImageDraw.Draw(A);od=n.info.get('od',0);l_,p_=max(od,0),min(1384-od,1567-max(od,0));dd.rectangle((l_,30,p_,500),fill=255);dd.rectangle((312+od,500,1158-od,640),fill=255);115+od>0 and dd.rectangle((0,0,115+od,100),fill=0);q.putalpha(A)
             z=q.transform((w,h),Image.PERSPECTIVE,M.ravel()[:8],Image.BILINEAR);im.paste(Image.eval(z.convert('RGB'),lambda v:int(v*.72)),(0,0),z.getchannel('A'))
         d=ImageDraw.Draw(im,'RGBA');f=lambda n:ImageFont.truetype('seguisb.ttf',max(9,round(n*zn)));X=lambda p:((p[0]-l)*skala,(p[1]-g)*skala)
         t=lambda q,x,k='white',n=17,an='mm':d.text(q,x,fill=k,font=f(n),anchor=an,stroke_width=max(2,round(3*zn)),stroke_fill='black')

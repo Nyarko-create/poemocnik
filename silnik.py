@@ -65,6 +65,13 @@ def pewnosc_kolka(ng,x,y):
             best=max(best,float((a*b).sum()/np.sqrt((a*a).sum()*(b*b).sum()+1)))
     return best
 
+def uciety(ng,x,y):
+    """czy lewej koncowki ramki NIE widac za pierwszym kolkiem (x,y)? Krawedz albo portret mogly zaslonic czesc kolek"""
+    x,y=round(x),round(y);z=max(0,29-x)
+    if z>5 or y<17 or y+18>ng.shape[0]: return True
+    p=ng[y-17:y+18,x-29+z:x-13];p=(p-p.mean())/(p.std()+3);w=lambda q:(q-q.mean())/(q.std()+1e-6)
+    return float((p*(w(_w['lewo'][:,z:])-w(_w['srodek'][:,z:]))).mean())<(.06 if z else .13)
+
 def panele(im,prog=.72):
     n=norm(im);na=np.asarray(n,np.float32);ng=szary(n)
     k=ncc(ng,_w['ksiazka']);mx=(k==maximum_filter(k,15))&(k>prog);wyn=[]
@@ -79,7 +86,7 @@ def panele(im,prog=.72):
             g=na[round(y)-19:round(y)-12,round(x)-9:round(x)+10]
             zl=float(((g[...,0]>150)&(g[...,1]>110)&(g[...,0]-g[...,2]>60)).mean()) if g.size else 0
             sl.append(dict(x=float(x),y=float(y),jest=bool(jest),zloto=zl,kolko=p));x-=KROK
-        if len(sl)<2: continue
+        if len(sl)<2 or uciety(ng,sl[-1]['x'],y): continue
         sl.reverse()
         for s in sl:
             s['runa']=None

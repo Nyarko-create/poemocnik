@@ -6,8 +6,8 @@ im={f:Image.open(f'testy/zywe/{f}.png' if f[0] in'1_' and f!='1ufk14' else f'tes
 pan={f:S.panele(i) for f,i in im.items()}
 mm,mp,ms={},M.minimapa,M.skrzynie   # te same obrazy wiele razy: pamietaj wyniki
 def pam(fn,d):
-    def f(n):
-        k=(fn.__name__,hash(n.tobytes()));d[k]=d[k] if k in d else fn(n);return d[k]
+    def f(n,*r):
+        k=(fn.__name__,hash(n.tobytes()));d[k]=d[k] if k in d else fn(n,*r);return d[k]
     return f
 M.minimapa=pam(mp,mm);M.skrzynie=pam(ms,mm);M.sciany=pam(M.sciany,mm)
 zle=0;n=0

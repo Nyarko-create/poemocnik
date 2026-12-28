@@ -1,6 +1,6 @@
 """PoE2 Pomocnik: ekspedycje i ceny. Jedno nacisniecie klawisza = jeden odczyt ekranu albo schowka.
 Program niczego nie klika i nie wysyla do gry, nie czyta jej pamieci ani plikow."""
-import sys,os,ctypes,threading,queue,time,json,webbrowser,traceback
+import sys,os,re,ctypes,threading,queue,time,json,webbrowser,traceback
 os.chdir(os.path.dirname(os.path.abspath(__file__)))
 try: ctypes.windll.shcore.SetProcessDpiAwareness(2)
 except Exception: pass
@@ -29,7 +29,16 @@ def zlap():
     h=win32gui.FindWindow('POEWindowClass',None)
     if not h: return None,'Nie widzę okna gry'
     if win32gui.GetForegroundWindow()!=h: return None,'Kliknij najpierw w grę'
-    return ImageGrab.grab(win32gui.GetWindowRect(h),all_screens=True).convert('RGB'),None
+    # samo wnetrze okna: pasek tytulu i ramki przesunelyby minimape i srodek gry
+    x,y=win32gui.ClientToScreen(h,(0,0));_,_,w,g=win32gui.GetClientRect(h)
+    if w<800 or g<500: return None,'Okno gry jest za małe albo zminimalizowane'
+    return ImageGrab.grab((x,y,x+w,y+g),all_screens=True).convert('RGB'),None
+def zmiesc(x,y,w,h):
+    """przesuwa okno tak, zeby cale bylo widac na monitorze (bez paska zadan)"""
+    class I(ctypes.Structure): _fields_=[('n',wintypes.DWORD),('m',wintypes.RECT),('p',wintypes.RECT),('f',wintypes.DWORD)]
+    i=I();i.n=ctypes.sizeof(I);f=ctypes.windll.user32.MonitorFromPoint;f.restype=ctypes.c_void_p;f.argtypes=[wintypes.POINT,wintypes.DWORD]
+    if not ctypes.windll.user32.GetMonitorInfoW(ctypes.c_void_p(f(wintypes.POINT(int(x+w//2),int(y+20)),2)),ctypes.byref(i)): return x,y
+    p=i.p;return max(p.left,min(x,p.right-w)),max(p.top,min(y,p.bottom-h))
 def schowek():
     for _ in range(5):
         try:
@@ -53,7 +62,7 @@ def nowa_kopia(czekaj=.5):
     time.sleep(.03);_nr[0]=nr();return schowek()
 class Okno(tk.Tk):
     def __init__(s):
-        super().__init__();s.withdraw();s.title('PoE2 Pomocnik');s.configure(bg=TLO);s.u=wczytaj();[h.update(szuka=False) for h in s.u['historia']];s.ost=None;s.minsize(860,560);s.geometry(s.u['geo']);start(s);s.styl()
+        super().__init__();s.withdraw();s.title('PoE2 Pomocnik');s.configure(bg=TLO);s.u=wczytaj();[h.update(szuka=False) for h in s.u['historia']];s.ost=None;s.minsize(860,560);s.geometry(s.na_ekran(s.u['geo']));start(s);s.styl()
         s.l=lupy.Lupy();s.zbiera=False;s.wagi();s.q=queue.Queue();s.zad=queue.Queue();s.m=M.Mapa();s.c=None;s.wybor={};s.im=None;s.kam=[];s.stan='';s.dym=None;s.wynik=None;s.rodzaj=None;s.sek=None;s.lapie=None;s.watek=0;s.zajete=[]
         s.parametry();s.buduj('eksp')
         s.protocol('WM_DELETE_WINDOW',s.koniec);s.bind('<Key>',s.nowy_klawisz)
@@ -270,6 +279,10 @@ class Okno(tk.Tk):
         h=win32gui.FindWindow('POEWindowClass',None)
         if h and not win32gui.IsIconic(h): a,b,c,_=win32gui.GetWindowRect(h);return a,b,c-a
         return 0,0,s.winfo_screenwidth()
+    def na_ekran(s,geo):
+        try: w,h,x,y=map(int,re.fullmatch(r'(\d+)x(\d+)\+(-?\d+)\+(-?\d+)',geo).groups())
+        except AttributeError: return DOM['geo']
+        w=max(860,min(w,s.winfo_screenwidth()-20));h=max(560,min(h,s.winfo_screenheight()-90));x,y=zmiesc(x,y,w+16,h+40);return f'{w}x{h}+{x}+{y}'
     def okienko(s,rodzaj,rob):
         """okienko z wynikiem: zostaje, az uzytkownik je zamknie"""
         nowe=not(s.wynik and s.wynik.winfo_exists())
@@ -279,7 +292,9 @@ class Okno(tk.Tk):
         for w in d.winfo_children(): w.destroy()
         g=tk.Frame(d,bg=TLO,width=px(372),height=px(38));g.pack(padx=px(12),pady=(px(8),px(4)));g.pack_propagate(False);Guzik(g,ikon='\ue711',cmd=d.zamknij,n=10,wys=28).pack(side='right');b=tk.Frame(d,bg=TLO);b.pack(fill='x',padx=px(12),pady=(0,px(10)));rob(g,b);d.przesuwny(d)
         d.update_idletasks()
-        if nowe: a=s.ekran();d.pokaz(a[0]+s.u['poz'][0],a[1]+s.u['poz'][1])
+        a=s.ekran();x,y=(a[0]+s.u['poz'][0],a[1]+s.u['poz'][1]) if nowe else (d.winfo_x(),d.winfo_y());q=zmiesc(x,y,d.winfo_reqwidth(),d.winfo_reqheight())
+        if nowe: d.pokaz(*q)
+        elif q!=(x,y): d.geometry(f'+{q[0]}+{q[1]}')
     def ok_cena(s,g,b,x): ikona(g,'\ue8ec',15,St.akcent).pack(side='left',padx=(px(2),px(9)));tekst(g,'Cena',12,True).pack(side='left');s.przedmiot(b,x,True)
     def ok_eksp(s,g,b):
         ikona(g,'\ue707',15,St.akcent).pack(side='left',padx=(px(2),px(9)));tekst(g,s.stan or 'Ekspedycja',12,True,anchor='w').pack(side='left')

@@ -7,6 +7,10 @@ Spisane z kodu 2026-12-28. Zmieniasz wagę w kodzie, zmień też tutaj.
 - Jedno naciśnięcie klawisza to jeden zrzut albo jeden odczyt schowka.
 - Program nic nie klika i nie wysyła do gry.
 - Ostatnie 12 widoków zostaje w `dane/ostatnie`, tylko na tym komputerze.
+- Zrzut obejmuje samo wnętrze okna gry, bez paska tytułu.
+- Każdy ekran jest sprowadzany do wysokości 656. Środek gry liczy się od środka obrazu, a minimapa od prawej krawędzi (`mapa.py`, `kadr`), więc działa 21:9, 16:9, 16:10 i 32:9.
+- Ekrany inne niż 3440x1440 sprawdzono tylko na obrazach przerobionych z 3440x1440 (`testy/ekran.py`), nie na prawdziwych zrzutach.
+- Kamień, którego panel jest ucięty krawędzią albo zasłonięty, nie dostaje nagrody: lepiej nie zgadywać (`silnik.py`, `uciety`). Trzeba podejść bliżej i nacisnąć klawisz jeszcze raz.
 
 ## 2. Łączenie widoków (`mapa.py`, `widok`)
 - Decyduje tylko kształt ścian na minimapie. Wynik ponad 1,05: ta sama ekspedycja.
