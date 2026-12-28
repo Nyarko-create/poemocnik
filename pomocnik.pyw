@@ -42,6 +42,15 @@ def ex(v,kurs):
     if v is None: return ''
     d=kurs.get('divine') or 1e9
     return f'{v/d:.2f} Divine' if v>=d else f'{v:.0f} Ex' if v>=10 else f'{v:.1f} Ex'
+_nr=[None]
+def nowa_kopia(czekaj=.5):
+    """tekst skopiowany od ostatniej ceny albo None. Makro wciska Ctrl+C i klawisz ceny prawie razem,
+    a gra kopiuje z opoznieniem, wiec czekamy na nowy numer schowka. Tresc czytamy raz."""
+    nr=ctypes.windll.user32.GetClipboardSequenceNumber;k=time.time()+czekaj
+    while nr()==_nr[0]:
+        if time.time()>k: return None
+        time.sleep(.01)
+    time.sleep(.03);_nr[0]=nr();return schowek()
 class Okno(tk.Tk):
     def __init__(s):
         super().__init__();s.withdraw();s.title('PoE2 Pomocnik');s.configure(bg=TLO);s.u=wczytaj();s.minsize(860,560);s.geometry(s.u['geo']);start(s);s.styl()
@@ -234,7 +243,7 @@ class Okno(tk.Tk):
             if m.wParam==1:
                 im,b=zlap();s.q.put(('dym',(b,'\ue7ba',ZLOTO) if b else ('Zrzut zrobiony','\ue722',None)))
                 if im: s.zad.put(('widok',im))
-            elif m.wParam==2: s.zad.put(('cena',schowek()))
+            elif m.wParam==2: s.zad.put(('cena',nowa_kopia()))
             else: s.zad.put(('nowa',None));s.q.put(('dym',('Nowa ekspedycja','\ue72c',None)))
     def swieze(s,co=60000,proba=300):
         """ceny starsze niz 30 minut pobiera w tle; po nieudanej probie czeka 5 minut"""
@@ -292,7 +301,7 @@ class Okno(tk.Tk):
                     if x: s.powiadom('Klawisz zajęty: '+', '.join(x),'\ue7ba',ZLOTO,3500)
                 elif co=='auto': s.powiadom('Zapisane' if x[1] else 'Nie udało się zmienić startu','\ue73e' if x[1] else '\ue7ba',ZIELEN if x[1] else CZERWIEN)
                 elif co=='cena':
-                    if not x: s.powiadom('Najpierw Ctrl+C na przedmiocie','\ue7ba',ZLOTO,2500);continue
+                    if not x: s.powiadom('Najedź na przedmiot i skopiuj go (Ctrl+C)','\ue7ba',ZLOTO,2500);continue
                     s.u['historia']=[x]+[h for h in s.u['historia'] if h['tytul']!=x['tytul']][:29];s.zapisz()
                     def rob(g,b): ikona(g,'\ue8ec',15,St.akcent).pack(side='left',padx=(px(2),px(9)));tekst(g,'Cena',12,True).pack(side='left');s.przedmiot(b,x,True)
                     s.okienko('cena',rob)
