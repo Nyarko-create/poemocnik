@@ -11,7 +11,7 @@ _h=json.load(open(os.path.join(D,'hom.json')));H=np.array([[_h[0],_h[1],_h[2]],[
 IK=np.load(os.path.join(D,'ikony.npz'));ZN=np.load(os.path.join(D,'znaki.npz')) if os.path.exists(os.path.join(D,'znaki.npz')) else None
 PR=12.6      # promien wybuchu
 # wartosci w Ex; skrzynia z ceny Expedition Tablet, zlota i boss to zalozenia (ZASADY.md, punkt 4)
-EX=dict(skrzynia=1.5,zlota=14,boss=30)
+EX=dict(skrzynia=1.5,zlota=14,boss=30);NIEB=2.   # duza niebieska skrzynia liczy sie jak dwie biale (zalozenie)
 ZASIEG=42.   # najdluzszy sprawdzony odstep ladunkow
 def na_plask(x,y): q=HI@[x,y,1];return (q[:2]/q[2])
 def na_ekran(u,v): q=H@[u,v,1];return (q[:2]/q[2])
@@ -53,8 +53,14 @@ def widoczne(x,y,od=0):
     """czy w tym miejscu widac gre, a nie minimape i paski"""
     if od and not max(od,0)+6<=x<SZER-max(od,0)-6: return False   # brzeg obrazu udaje ksztalt znaku
     l,p=x-od,x+od;return l>=0 and p<1385 and 0<=y<650 and not(y>500 and(l<310 or p>1160)) and not(y<56 and l<110) and not(y<105 and l<48)
+def ranga(d,p):
+    """0 biala (maly znak), 1 niebieska, 2 zolta (duze znaki). d: o ile lepiej pasuje duzy wzor niz maly, p: wycinek 36x36.
+    Sama barwa nie wystarcza: bialy znak na piasku albo przy ogniu tez jest zolty"""
+    yy,xx=np.mgrid[:36,:36];q=p[np.hypot(yy-18,xx-18)<12].astype(float);q=q[np.argsort(q.max(1),kind='stable')];k=[]
+    for a,b in((.3,.6),(.6,.8)): m=q[int(a*len(q)):int(b*len(q))].mean(0);k.append((m[0]-m[2])/(m.mean()+5))
+    k=sum(k)/2;return (2 if k>.08 else 1) if d>.04 or(d>-.05 and abs(k)>.2) else 0
 def skrzynie(n,prog=0.):
-    """[(wynik,x,y,ile_w_dol_do_ziemi,zloty)]: szybkie sito po ksztalcie, potem siec"""
+    """[(wynik,x,y,ile_w_dol_do_ziemi,ranga)]: szybkie sito po ksztalcie, potem siec"""
     ng=S.szary(n);a=np.asarray(n);od=n.info.get('od',0);C=[]
     for w in WZ:
         r=w.shape[0]//2;yy,xx=np.mgrid[-r:r+1,-r:r+1];C.append(S.ncc(ng,w,np.hypot(yy,xx)<=r+.5))
@@ -66,9 +72,8 @@ def skrzynie(n,prog=0.):
         if w[i]<=prog: break
         x,y=q[i]
         if any(np.hypot(x-t[1],y-t[2])<22 for t in z): continue
-        duzy=C[2][max(0,y-3):y+4,max(0,x-3):x+4].max()>C[0][max(0,y-3):y+4,max(0,x-3):x+4].max()
-        k=a[max(0,y-9):y+10,max(0,x-9):x+10].reshape(-1,3).astype(float);j=k[k.max(1)>=np.percentile(k.max(1),88)].mean(0)
-        z.append((float(w[i]),x,y,72 if duzy else 36,bool(j[0]-j[2]>45)))
+        d=float(C[2][max(0,y-3):y+4,max(0,x-3):x+4].max()-C[0][max(0,y-3):y+4,max(0,x-3):x+4].max());g=ranga(d,p[y:y+36,x:x+36])
+        z.append((float(w[i]),x,y,72 if d>0 or g else 36,g))
     return z
 
 _kr=lambda a,b:S.fftconvolve(a,b[::-1,::-1],'full')
@@ -94,6 +99,7 @@ class Mapa:
             if o['typ']==typ and np.hypot(*(o['p']-p))<prog:
                 if k.get('pew',0)>o.get('pew',0): o.update(k)
                 if k.get('runy') and not o.get('runy') : o.update(k)
+                if k.get('ranga',0)>o.get('ranga',0): o.update(k)   # z innego miejsca znak bywal zasloniety
                 return o
         o=dict(typ=typ,p=np.array(p,float),**k);s.ob.append(o);return o
     def widok(s,im,pan=None,trzymaj=False):
@@ -124,7 +130,7 @@ class Mapa:
             o.update(runy=q['runy'],korona=q['korona'])
         for w,x,y,dy,zl in sk:
             if any(abs(x-q['x'])<30*len(q['runy']) and abs(y-q['y'])<20 for q in pan): continue
-            s._dodaj('skrzynia',c+na_plask(x,y+dy),zloto=zl)
+            s._dodaj('skrzynia',c+na_plask(x,y+dy),zloto=zl==2,ranga=zl)
         s.tlo.append((n,c.copy()));s.sc.append((sc,c.copy()));s.braki=DU.braki(iw,s.ob,c);return dok
     def plan(s,wartosc,ile=5,zasieg=ZASIEG,boss=True,pr=PR,ocena=None):
         """wartosc(kamien)->(Ex,grozny). Ciag od detonatora; kamien z grozna korona raczej pozniej."""
@@ -137,7 +143,7 @@ class Mapa:
             if ocena: cel.append((o['p'],*ocena(o)[:2],o['typ'],ocena(o)[2]));continue
             if o['typ']=='kamien': w,gr=wartosc(o)
             elif o['typ']=='boss': w,gr=(EX['boss'] if boss else -30),False
-            else: w,gr=(EX['zlota'] if o.get('zloto') else EX['skrzynia']),False
+            else: w,gr=(EX['zlota'] if o.get('zloto') else EX['skrzynia']*(NIEB if o.get('ranga') else 1)),False
             cel.append((o['p'],w,gr,o['typ'],0.))
         P=[c[0] for c in cel if c[1]>0];kan=list(P)
         # srodek dwoch i trzech bliskich celow; liczone na tablicach, bo duza ekspedycja ma ich dziesiatki
@@ -217,7 +223,7 @@ class Mapa:
             if o.get('poza'): d.ellipse((q[0]-9*zn,q[1]-9*zn,q[0]+9*zn,q[1]+9*zn),fill=(70,70,70),outline=(150,150,150),width=2);t(q,'–',(180,180,180),13);continue
             if o.get('rodzaj') and o['typ']!='kamien':
                 b=max(18,round((40 if o['rodzaj']=='waluta+' else 32)*zn));g_=DU.obrazek(o['rodzaj'],b);im.paste(g_,(int(q[0]-b/2),int(q[1]-b/2)),g_);continue
-            if o['typ']=='skrzynia': d.rectangle((q[0]-10*zn,q[1]-10*zn,q[0]+10*zn,q[1]+10*zn),fill=(200,150,0) if o.get('zloto') else (60,60,95),outline='white',width=2);t(q,'S',n=13)
+            if o['typ']=='skrzynia': d.rectangle((q[0]-10*zn,q[1]-10*zn,q[0]+10*zn,q[1]+10*zn),fill=(200,150,0) if o.get('zloto') else (40,90,215) if o.get('ranga') else (95,95,100),outline='white',width=2);t(q,'S',n=13)
             elif o['typ']=='boss': d.ellipse((q[0]-16*zn,q[1]-16*zn,q[0]+16*zn,q[1]+16*zn),fill=(140,50,200),outline='white',width=3);t(q,'X');t((q[0],q[1]+27*zn),'BOSS',(220,150,255),15)
             elif o['typ']=='deto': d.rectangle((q[0]-12*zn,q[1]-12*zn,q[0]+12*zn,q[1]+12*zn),fill=(230,150,0),outline='white',width=3);t((q[0],q[1]+24*zn),'DETONATOR',(255,205,0),14)
             else: d.polygon([(q[0],q[1]-18*zn),(q[0]+16*zn,q[1]),(q[0],q[1]+18*zn),(q[0]-16*zn,q[1])],fill=o.get('kolor',(110,110,110)),outline='white',width=3);t(q,o.get('litera','?'));t((q[0],q[1]-30*zn),o.get('opis',''),(130,255,160) if o.get('dobry') else 'white',14)

@@ -30,8 +30,9 @@ Groźne korony: Bloodletting, Toxic, Vision, Arcane, Momentum, Death, Rebirth, T
 | Cel | Wartość | Skąd |
 |---|---|---|
 | Opłacalny kamień | jego cena | poe.ninja |
-| Zwykła skrzynia | 1,5 | szacunek z ceny tabletu, niżej |
-| Złota skrzynia | 14 | założenie: 4% szansy na Divine Orb |
+| Biała skrzynia (mały biały znak) | 1,5 | szacunek z ceny tabletu, niżej |
+| Niebieska skrzynia (duży niebieski znak) | 3, czyli 2 razy biała | założenie, brak źródła |
+| Żółta skrzynia (duży żółty znak) | 14 | założenie: 4% szansy na Divine Orb |
 | Boss, gdy włączony | 30 | założenie: ma być na trasie |
 | Boss, gdy wyłączony | -30 | plan go omija |
 | Kamień „pomiń” | -2 | |
