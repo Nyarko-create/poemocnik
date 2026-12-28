@@ -16,8 +16,6 @@ from ceny import ceny
 from przedmiot import wycen
 UST=os.environ.get('POMOCNIK_UST','dane/ustawienia.json')
 DOM=dict(duza=False,ile_duza=15,poziom=65,zasieg=0,wybuch=0,geo='1040x760+120+80',tier=10,ile=5,boss=True,wierzch=False,krycie=100,krycie_okienek=96,klawisze=dict(widok='F9',cena='F10',nowa='F8'),tekst=1.0,akcent='Fiolet',ruch=True,poz=[24,150],historia=[])
-PREMIA=10   # Ex za iks w duzej (np. Sulphite Stalagmite, +20% Rarity): zalozenie
-ZLOTA_DUZA=60   # Ex: w duzej zlote skrzynie czesto daja Divine, dokladnej szansy nikt nie podal
 OPISY=dict(widok=('Dodaj widok ekspedycji','\ue722'),cena=('Pokaż cenę przedmiotu','\ue8ec'),nowa=('Zacznij nową ekspedycję','\ue72c'))
 def wczytaj():
     try: u=json.load(open(UST,encoding='utf8'))
@@ -159,7 +157,7 @@ class Okno(tk.Tk):
         x=e.x-(s.pl.winfo_width()-s.foto.width())/2;y=e.y-(s.pl.winfo_height()-s.foto.height())/2;l,g,sk=s.im.uklad;p=np.array([x/sk+l,y/sk+g])
         bl=[o for o in s.m.ob if o['typ']!='deto' and np.hypot(*(o['p']-p))<4]
         if bl: o=min(bl,key=lambda o:np.hypot(*(o['p']-p)));o['poza']=not o.get('poza')
-        else: s.m.ob.append(dict(typ=typ,p=p))
+        else: s.m.ob.append(dict(typ='iks' if s.duza_ and typ=='boss' else typ,p=p,**({'rodzaj':'iks' if typ=='boss' else 'losowa'} if s.duza_ else {})))
         s.przelicz()
     # ---------- sekcja: ceny
     def str_ceny(s,p):
@@ -360,12 +358,14 @@ class Okno(tk.Tk):
             n=nagrody(o['runy'],o['korona'],s.poz_,s.c);o['nag']=n;j=s.wybor.get(id(o))
             if j is None or j>=len(n):   # nagroda z grozna korona musi byc wyraznie drozsza
                 pew=[(a['cena']*(.65 if a['uwaga'] else 1),-q) for q,a in enumerate(n) if a['cena'] and not a['loteria']];j=-max(pew)[1] if pew else 0
-            o['j']=j
-            if n: a=n[j];v=a['cena'] or (25 if a['loteria'] else 0);d=v>=2.5;o.update(dobry=d,opis=(ex(a['cena'],s.c['kurs']) if a['cena'] else 'loteria') if d else 'pomiń',kolor=(40,150,90) if d else (110,110,110),war=(v if d else -2,bool(a['uwaga'])))
-        c=s.m.plan(lambda o:o['war'],s.ile_,zasieg=s.zas_,boss=s.boss_,pr=s.pr_,zlota=max(ZLOTA_DUZA,M.EX['zlota']) if s.duza_ else None,premia=PREMIA if s.duza_ else None);det=any(o['typ']=='deto' for o in s.m.ob)
+            if s.duza_ and s.wybor.get(id(o)) is None: j=M.DU.wybor(n,o['korona'])
+            o['j']=j;o['kor']=n[j]['runy'][o['korona']] if n and o['korona'] is not None else None
+            if n: a=n[j];v=a['cena'] or (25 if a['loteria'] else 0);d=v>=(M.DU.prog_kamienia(len(o['runy'])) if s.duza_ else 2.5) or (s.duza_ and o['kor']=='opulent');o.update(dobry=d,opis=(ex(a['cena'],s.c['kurs']) if a['cena'] else 'loteria') if d else 'pomiń',kolor=(40,150,90) if d else (110,110,110),war=(v if d else -2,bool(a['uwaga'])))
+        dv=(s.c.get('kurs') or {}).get('divine',350);c=s.m.plan(lambda o:o['war'],s.ile_,zasieg=s.zas_,boss=s.boss_,pr=s.pr_,ocena=M.DU.ocena(dv,s.boss_) if s.duza_ else None);det=any(o['typ']=='deto' for o in s.m.ob)
         if not s.m.ob:
             s.q.put(('dym',('Nie widzę tu ekspedycji','\ue7ba',ZLOTO)));s.q.put(('plan',(None,[],'',False)));return
         t=f'Plan: {len(c)} ładunków' if c and len(c)>4 else f'Plan: {len(c)} ładunki' if len(c)>1 else 'Plan: 1 ładunek' if c else 'Poszukaj detonatora' if not det else 'Brak planu'
+        if s.duza_ and s.m.braki: t+='. '+M.DU.podpowiedz(s.m.braki,dv)
         s.q.put(('plan',(s.m.kopia(),k,t,z_gry)))
     def przelicz(s): s.zad.put(('licz',None))
     def petla(s):
@@ -400,7 +400,7 @@ class Okno(tk.Tk):
                     s.im,s.kam,s.stan,gra=x;s.rys_eksp()
                     if s.im is not None and getattr(s.im,'ciag',None) and not s.l.teraz['rzeczy']: s.l.z_planu(s.im.ob,s.u['duza'])   # po pierwszym lupie liczby juz sie nie zmieniaja
                     zyje=s.wynik and s.wynik.winfo_exists() and s.rodzaj=='eksp'
-                    if s.im is not None and s.kam and (gra or zyje): s.okienko('eksp',s.ok_eksp)
+                    if s.im is not None and (s.kam or s.duza_) and (gra or zyje): s.okienko('eksp',s.ok_eksp)
                     elif s.im is None and zyje: s.wynik.zamknij()
         except queue.Empty: pass
         except Exception: open('blad.txt','a',encoding='utf8').write(traceback.format_exc()+'\n')

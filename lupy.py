@@ -6,6 +6,7 @@ WZOR=(1.5,14.,30.)   # skrzynia, zlota, boss w Ex: zalozenia, od ktorych zaczyna
 OD=10                # tyle zapisanych ekspedycji trzeba, zeby plan uzyl danych gracza
 SILA=10              # zalozenia waza tyle, co 10 ekspedycji
 baza=lambda n:re.sub(r' x\d+$','',n)
+zl=lambda o:bool(o.get('zloto')) or o.get('rodzaj')=='waluta+'
 def nowa(): return dict(rzeczy=[],skrzynie=0,zlote=0,boss=0,nagrody=[])
 class Lupy:
     def __init__(s):
@@ -27,7 +28,7 @@ class Lupy:
         s.zapisz()
     def z_planu(s,ob,duza=False):
         """ile skrzyn i jakie nagrody byly na trasie"""
-        t=[o for o in ob if o.get('trasa')];s.teraz.update(duza=bool(duza),skrzynie=sum(o['typ']=='skrzynia' and not o.get('zloto') for o in t),zlote=sum(o['typ']=='skrzynia' and bool(o.get('zloto')) for o in t),boss=int(not duza and any(o['typ']=='boss' for o in t)),
+        t=[o for o in ob if o.get('trasa')];s.teraz.update(duza=bool(duza),skrzynie=sum(o['typ']=='skrzynia' and not zl(o) for o in t),zlote=sum(o['typ']=='skrzynia' and zl(o) for o in t),boss=int(not duza and any(o['typ']=='boss' for o in t)),
             nagrody=[o['nag'][o['j']]['nazwa'] for o in t if o['typ']=='kamien' and o.get('nag')]);s.zapisz()
     def zakoncz(s): s.lista.append({**s.teraz,'czas':time.time()});s.teraz=nowa();s.zapisz()
     @staticmethod

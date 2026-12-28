@@ -70,7 +70,7 @@ def panele(im,prog=.72):
     k=ncc(ng,_w['ksiazka']);mx=(k==maximum_filter(k,15))&(k>prog);wyn=[]
     for by,bx in sorted(zip(*np.nonzero(mx)),key=lambda q:-k[q]):
         x=bx-DO_KSIAZKI;y=by-.7;sl=[]
-        while x>16 and len(sl)<8:
+        while x>16 and len(sl)<10:
             p=pewnosc_kolka(ng,x,y)
             c=na[max(0,round(y)-9):round(y)+10,max(0,round(x)-9):round(x)+10]
             if not c.size: break
