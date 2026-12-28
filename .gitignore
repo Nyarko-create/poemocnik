@@ -10,3 +10,4 @@ testy/*
 !testy/_kand2.py
 dane/staty.json
 dane/ostatnie/
+dane/lupy.json*

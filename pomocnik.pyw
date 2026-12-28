@@ -9,7 +9,7 @@ from ctypes import wintypes
 import numpy as np
 from PIL import ImageGrab,ImageTk,Image
 import win32gui,win32clipboard
-import mapa as M,autostart,ui,rynek
+import mapa as M,autostart,ui,rynek,lupy
 from ui import *
 from nagrody import nagrody
 from ceny import ceny
@@ -54,7 +54,7 @@ def nowa_kopia(czekaj=.5):
 class Okno(tk.Tk):
     def __init__(s):
         super().__init__();s.withdraw();s.title('PoE2 Pomocnik');s.configure(bg=TLO);s.u=wczytaj();[h.update(szuka=False) for h in s.u['historia']];s.ost=None;s.minsize(860,560);s.geometry(s.u['geo']);start(s);s.styl()
-        s.q=queue.Queue();s.zad=queue.Queue();s.m=M.Mapa();s.c=None;s.wybor={};s.im=None;s.kam=[];s.stan='';s.dym=None;s.wynik=None;s.rodzaj=None;s.sek=None;s.lapie=None;s.watek=0;s.zajete=[]
+        s.l=lupy.Lupy();s.zbiera=False;s.wagi();s.q=queue.Queue();s.zad=queue.Queue();s.m=M.Mapa();s.c=None;s.wybor={};s.im=None;s.kam=[];s.stan='';s.dym=None;s.wynik=None;s.rodzaj=None;s.sek=None;s.lapie=None;s.watek=0;s.zajete=[]
         s.tier_,s.ile_,s.boss_=s.u['tier'],s.u['ile'],s.u['boss'];s.buduj('eksp')
         s.protocol('WM_DELETE_WINDOW',s.koniec);s.bind('<Key>',s.nowy_klawisz)
         threading.Thread(target=s.klawisze,daemon=True).start();threading.Thread(target=s.praca,daemon=True).start();s.zad.put(('ceny',False));s.after(40,s.petla);s.after(60000,s.swieze)
@@ -76,12 +76,12 @@ class Okno(tk.Tk):
             if not isinstance(w,tk.Toplevel): w.destroy()
         s.sek=None;p=tk.Frame(s,bg=PAS,width=px(76));p.pack(side='left',fill='y');p.pack_propagate(False);s.pas=p
         c=s.men=tk.Canvas(p,bg=PAS,highlightthickness=0,bd=0);c.pack(fill='both',expand=True);s.wim=ksztalt(px(64),px(58),px(16),mix(PAS,St.akcent,.2),PAS);s.wsk=c.create_image(px(6),0,anchor='nw',image=s.wim);s.nav={}
-        for k,ico,n in (('eksp','\ue707','Ekspedycja'),('ceny','\ue8ec','Ceny'),('ust','\ue713','Ustawienia')):
+        for k,ico,n in (('eksp','\ue707','Ekspedycja'),('ceny','\ue8ec','Ceny'),('lupy','\ue7b8','Łupy'),('ust','\ue713','Ustawienia')):
             t=c.create_rectangle(0,0,px(76),px(58),fill='',outline='',tags=k);i=c.create_text(px(38),0,text=ico,font=ik(20),tags=k);j=c.create_text(px(38),0,text=n,font=cz(10,True),tags=k);s.nav[k]=(t,i,j)
             c.tag_bind(k,'<Button-1>',lambda e,k=k:s.idz(k));c.tag_bind(k,'<Enter>',lambda e,k=k:(c.config(cursor='hand2'),s.naj(k,1)));c.tag_bind(k,'<Leave>',lambda e,k=k:(c.config(cursor=''),s.naj(k,0)))
         c.bind('<Configure>',lambda e:s.uloz())
         s.kont=tk.Frame(s,bg=TLO);s.kont.pack(side='left',fill='both',expand=True);s.idz(sek,False)
-    def wys(s,k): return s.men.winfo_height()-px(72) if k=='ust' else px(16+(k=='ceny')*68)
+    def wys(s,k): return s.men.winfo_height()-px(72) if k=='ust' else px(16+('eksp','ceny','lupy').index(k)*68)
     def naj(s,k,na):
         t,i,j=s.nav[k];w=k==s.sek;s.men.itemconfig(i,fill=St.akcent if w else TEKST if na else SZARY);s.men.itemconfig(j,fill=TEKST if w or na else SZARY)
     def uloz(s):
@@ -95,7 +95,7 @@ class Okno(tk.Tk):
         def r(t): s._wy=od+(cel-od)*t;s.men.coords(s.wsk,px(6),s._wy)
         anim(s.men,230 if ruch else 1,r)
         st=s.kont.winfo_children();n=tk.Frame(s.kont,bg=TLO);s.str=n;n.place(x=0,y=px(26) if ruch else 0,relwidth=1,relheight=1)
-        {'eksp':s.str_eksp,'ceny':s.str_ceny,'ust':s.str_ust}[k](n)
+        {'eksp':s.str_eksp,'ceny':s.str_ceny,'lupy':s.str_lupy,'ust':s.str_ust}[k](n)
         for w in st: w.destroy()
         if ruch: anim(n,200,lambda t:n.place(y=round(px(26)*(1-t))))
     def naglowek(s,p,t):
@@ -171,6 +171,49 @@ class Okno(tk.Tk):
         if w.get('oferty'): tekst(l,'Oferty: '+', '.join(ex(v,k) for v in w['oferty'])+f"  (razem {w['ofert']}{'+' if w['ofert']>=10000 else ''})",12,anchor='w',justify='left',wraplength=sz).pack(anchor='w',pady=(px(4),0))
         if w.get('rynek'): tekst(l,w['rynek'],12,kol=ZLOTO,anchor='w',justify='left',wraplength=sz).pack(anchor='w',pady=(px(4),0))
         tekst(l,w['opis'],12,kol=SZARY,anchor='w',justify='left',wraplength=px(300 if duzy else 520)).pack(anchor='w',pady=(px(4),0))
+    # ---------- sekcja: lupy
+    def wagi(s): a,b,_=s.l.wagi();M.EX.update(skrzynia=a,zlota=b)
+    def str_lupy(s,p):
+        g=s.naglowek(p,'Łupy');t=s.l.teraz;k=s.c['kurs'] if s.c else {}
+        Guzik(g,'Zakończ i zapisz','\ue73e',s.zakoncz,glowny=True).pack(side='right',padx=(px(16),0))
+        b=tk.Frame(g,bg=TLO);b.pack(side='right');tekst(b,'Zbieraj z '+s.u['klawisze']['cena'],12,kol=SZARY).pack(side='left',padx=(0,px(8)));Przelacznik(b,s.zbiera,lambda v:setattr(s,'zbiera',v)).pack(side='left')
+        o,f=s.przewijane(p);o.pack(fill='both',expand=True,padx=px(26),pady=(0,px(20)))
+        K=Karta(f);K.pack(fill='x',pady=(0,px(10)));w=K.w;r=tk.Frame(w,bg=KARTA);r.pack(fill='x');tekst(r,'Wysadzone',12,kol=SZARY).pack(side='left')
+        def zm(n): return lambda v:(t.__setitem__(n,int(v)),s.l.zapisz())
+        q=tk.Frame(r,bg=KARTA);q.pack(side='right');tekst(q,'Boss',12,kol=SZARY).pack(side='left',padx=(px(14),px(8)));Przelacznik(q,t['boss'],zm('boss')).pack(side='left')
+        for n,m in(('Złote','zlote'),('Skrzynie','skrzynie')): Licznik(r,n,t[m],0,40,zm(m)).pack(side='right',padx=(px(14),0))
+        r=tk.Frame(w,bg=KARTA);r.pack(fill='x',pady=(px(12),0));szyb=[lupy.baza(x) for x in t['nagrody']]+['Exalted Orb','Chaos Orb','Divine Orb','Orb of Annulment','Expedition Logbook'];rz=None;zaj=0
+        for n in dict.fromkeys(szyb):
+            G=lambda m:Guzik(m,n.replace(' Orb','').replace('Orb of ',''),'\ue710',lambda n=n:s.lup(n),n=11,wys=30)
+            if rz is None: rz=tk.Frame(r,bg=KARTA);rz.pack(anchor='w')
+            b=G(rz);sz=b.winfo_reqwidth()+px(6)
+            if zaj+sz>px(660): b.destroy();rz=tk.Frame(r,bg=KARTA);rz.pack(anchor='w',pady=(px(6),0));b=G(rz);zaj=0
+            b.pack(side='left',padx=(0,px(6)));zaj+=sz
+        if t['rzeczy']:
+            K=Karta(f);K.pack(fill='x',pady=(0,px(10)));r=tk.Frame(K.w,bg=KARTA);r.pack(fill='x',pady=(0,px(6)));tekst(r,'Ta ekspedycja',13,True).pack(side='left');tekst(r,ex(s.l.suma(t),k) or '0 Ex',17,True,ZIELEN).pack(side='right')
+            for x in t['rzeczy']:
+                r=tk.Frame(K.w,bg=KARTA);r.pack(fill='x',pady=px(3));tekst(r,x['nazwa'],12,anchor='w').pack(side='left')
+                def ile(v,x=x):
+                    x['ile']=int(v)
+                    if not x['ile']: t['rzeczy'].remove(x)
+                    s.l.zapisz();s.after(1,s.odsw_lupy)
+                Licznik(r,'',x['ile'],0,999,ile).pack(side='right',padx=(px(12),0));tekst(r,ex((x['cena'] or 0)*x['ile'],k) if x['cena'] is not None else '?',12,True,ZIELEN if x['cena'] else SZARY).pack(side='right')
+        else: tekst(f,'Dodaj przyciskiem powyżej albo włącz zbieranie i sprawdzaj przedmioty klawiszem '+s.u['klawisze']['cena']+'.',12,kol=SZARY,wraplength=px(640),justify='left').pack(anchor='w',pady=(px(4),px(14)))
+        L=s.l.lista
+        if L:
+            a,b,c=s.l.wagi();K=Karta(f);K.pack(fill='x',pady=(0,px(10)));r=tk.Frame(K.w,bg=KARTA);r.pack(fill='x');tekst(r,f'Zapisane ekspedycje: {len(L)}',13,True).pack(side='left');tekst(r,'średnio '+(ex(sum(map(s.l.suma,L))/len(L),k) or '0 Ex'),14,True,ZIELEN).pack(side='right')
+            tekst(K.w,f'Plan liczy: skrzynia {a:.1f} Ex, złota {b:.1f} Ex'+('' if len(L)>=lupy.OD else f'. Z Twoich danych zacznie po {lupy.OD} ekspedycjach ({len(L)}/{lupy.OD}).'),12,kol=SZARY).pack(anchor='w',pady=(px(6),px(6)))
+            for x in L[::-1][:15]:
+                r=tk.Frame(K.w,bg=KARTA);r.pack(fill='x',pady=px(3));tekst(r,time.strftime('%d.%m  %H:%M',time.localtime(x['czas'])),12,kol=SZARY).pack(side='left');tekst(r,f"{x['skrzynie']+x['zlote']} skrzyń"+(', boss' if x['boss'] else ''),12,kol=SZARY).pack(side='left',padx=px(14))
+                Guzik(r,ikon='\ue74d',cmd=lambda x=x:(L.remove(x),s.l.zapisz(),s.wagi(),s.odsw_lupy()),n=10,wys=26).pack(side='right',padx=(px(10),0));tekst(r,ex(s.l.suma(x),k) or '0 Ex',12,True).pack(side='right')
+    def odsw_lupy(s):
+        if s.sek=='lupy': s.sek=None;s.idz('lupy',False)
+    def lup(s,n):
+        k=s.c or {};p=(k.get('gielda',{}).get(n) or [None])[0];p={'Exalted Orb':1.,'Divine Orb':k.get('kurs',{}).get('divine'),'Chaos Orb':k.get('kurs',{}).get('chaos')}.get(n,p);s.l.dodaj(n,p);s.odsw_lupy()
+    def zakoncz(s):
+        t=s.l.teraz
+        if not(t['rzeczy'] or t['skrzynie'] or t['zlote'] or t['boss']): s.powiadom('Nie ma czego zapisać','\ue7ba',ZLOTO);return
+        v=s.l.suma(t);s.l.zakoncz();s.zbiera=False;s.wagi();s.powiadom('Zapisano: '+(ex(v,s.c['kurs'] if s.c else {}) or '0 Ex'),'\ue73e',ZIELEN);s.odsw_lupy()
     # ---------- sekcja: ustawienia
     def str_ust(s,p):
         s.naglowek(p,'Ustawienia');o,f=s.przewijane(p);o.pack(fill='both',expand=True,padx=px(26),pady=(0,px(16)))
@@ -270,7 +313,7 @@ class Okno(tk.Tk):
                 elif co=='cena':
                     if s.c is None: s.c=ceny()
                     w=wycen(x or '',s.c)
-                    if w and (w.get('pyt') or w.get('rzadki')) and not w['cena']: w['szuka']=True;w['nr']=time.time()
+                    if w and (w.get('pyt') or w.get('rzadki')) and not w['cena']: w['szuka']=True;w['nr']=time.time();w['lup']=s.zbiera
                     s.q.put(('cena',w))   # najpierw okienko, dopiero potem szukanie
                     if w and w.get('szuka'): threading.Thread(target=s.rynek,args=(dict(w),),daemon=True).start()
                 elif co=='widok':
@@ -328,15 +371,22 @@ class Okno(tk.Tk):
                 elif co=='cena2':
                     # dopisz wynik z rynku; okienka juz zamknietego albo z innym przedmiotem nie ruszaj
                     s.u['historia']=[x if h.get('nr')==x['nr'] else h for h in s.u['historia']];s.zapisz()
+                    if x.get('lup'): s.l.cena(x['nr'],x['cena']);s.odsw_lupy()
                     if s.rodzaj=='cena' and s.ost==x['nr'] and s.wynik and s.wynik.winfo_exists(): s.okienko('cena',lambda g,b:s.ok_cena(g,b,x))
                     if s.sek=='ceny': s.sek=None;s.idz('ceny',False)
                 elif co=='cena':
                     if not x: s.powiadom('Najedź na przedmiot i skopiuj go (Ctrl+C)','\ue7ba',ZLOTO,2500);continue
                     s.u['historia']=[x]+[h for h in s.u['historia'] if h['tytul']!=x['tytul']][:29];s.zapisz()
+                    if s.zbiera:
+                        # stos w ekwipunku moze miec starsze sztuki, dlatego jedno sprawdzenie to jedna sztuka
+                        if x.get('nr'): s.l.dodaj(x['tytul'],x['cena'],nr=x['nr'])
+                        else: s.l.dodaj(x['tytul'],x['cena'])
+                        s.powiadom('Dodano do łupów','\ue7b8',ZIELEN);s.odsw_lupy()
                     s.ost=x.get('nr');s.okienko('cena',lambda g,b:s.ok_cena(g,b,x))
                     if s.sek=='ceny': s.sek=None;s.idz('ceny',False)
                 else:
                     s.im,s.kam,s.stan,gra=x;s.rys_eksp()
+                    if s.im is not None and getattr(s.im,'ciag',None) and not s.l.teraz['rzeczy']: s.l.z_planu(s.im.ob)   # po pierwszym lupie liczby juz sie nie zmieniaja
                     zyje=s.wynik and s.wynik.winfo_exists() and s.rodzaj=='eksp'
                     if s.im is not None and s.kam and (gra or zyje): s.okienko('eksp',s.ok_eksp)
                     elif s.im is None and zyje: s.wynik.zamknij()

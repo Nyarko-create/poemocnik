@@ -55,3 +55,9 @@ Czerwone flagi (potwory) mogą dać Logbook za ok. 22 Ex, ale szansy nikt nie po
 - Liczy się jedna oferta od sprzedawcy. Podejrzanie tanie oferty są pomijane.
 - To ceny wystawienia, a nie sprzedaży.
 - Najwyżej 20 wyszukiwań na 5 minut.
+
+## 7. Licznik łupów (`lupy.py`)
+- Liczba skrzyń, złotych skrzyń, boss i nagrody z kamieni na trasie wpisują się z planu. Można je poprawić.
+- Nagrody z kamieni nie liczą się do wartości skrzyń.
+- Od 10 zapisanych ekspedycji wartość zwykłej i złotej skrzyni w planie pochodzi z łupów gracza. Założenia z punktu 4 ważą wtedy tyle, co 10 ekspedycji, więc z czasem tracą znaczenie.
+- Wartość bossa w planie zostaje 30 Ex.
