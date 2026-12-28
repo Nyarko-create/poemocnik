@@ -269,8 +269,9 @@ class Okno(tk.Tk):
                 elif co=='cena':
                     if s.c is None: s.c=ceny()
                     w=wycen(x or '',s.c)
-                    if w and (w.get('pyt') or w.get('rzadki')) and not w['cena']: w['szuka']=True;w['nr']=time.time();threading.Thread(target=s.rynek,args=(dict(w),),daemon=True).start()
-                    s.q.put(('cena',w))
+                    if w and (w.get('pyt') or w.get('rzadki')) and not w['cena']: w['szuka']=True;w['nr']=time.time()
+                    s.q.put(('cena',w))   # najpierw okienko, dopiero potem szukanie
+                    if w and w.get('szuka'): threading.Thread(target=s.rynek,args=(dict(w),),daemon=True).start()
                 elif co=='widok':
                     mial=bool(s.m.ob);dok=s.m.widok(x)
                     if mial and not dok: s.wybor={};s.q.put(('dym',('Widok nie pasuje, zaczynam od nowa','\ue7ba',ZLOTO)))
