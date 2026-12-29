@@ -14,6 +14,7 @@ from ui import *
 from nagrody import nagrody
 from ceny import ceny
 from przedmiot import wycen,_pyt
+MUTEX='Poemocnik-jedna-kopia';SLAD='dane/przebieg.txt'
 UST=os.environ.get('POEMOCNIK_UST','dane/ustawienia.json')
 DOM=dict(duza=False,ile_duza=15,poziom=65,zasieg=0,wybuch=0,geo='1040x760+120+80',tier=10,ile=5,boss=True,wierzch=False,krycie=100,krycie_okienek=96,postac='ogolna',klawisze=dict(widok='F9',cena='F10',nowa='F8',skan='F7'),tekst=1.0,akcent='Fiolet',ruch=True,poz=[24,150],historia=[])
 OPISY=dict(widok=('Dodaj widok ekspedycji','\ue722'),cena=('Pokaż cenę przedmiotu','\ue8ec'),nowa=('Zacznij nową ekspedycję','\ue72c'),skan=('Policz skrytkę albo Ritual','\ue719'))
@@ -70,7 +71,7 @@ class Okno(tk.Tk):
         super().__init__();s.withdraw();s.title('Poemocnik');s.configure(bg=TLO);s.u=wczytaj();[h.update(szuka=False) for h in s.u['historia']];s.ost=None;s.minsize(860,560);s.geometry(s.na_ekran(s.u['geo']));start(s);s.styl()
         s.l=lupy.Lupy();s.zbiera=False;s.wagi();s.q=queue.Queue();s.zad=queue.Queue();s.m=M.Mapa();s.c=None;s.wybor={};s.im=None;s.kam=[];s.stan='';s.dym=None;s.wynik=None;s.skan=None;s.rodzaj=None;s.sek=None;s.lapie=None;s.watek=0;s.zajete=[];s.nowsza=None
         s.parametry();s.buduj('eksp')
-        s.protocol('WM_DELETE_WINDOW',s.koniec);s.bind('<Key>',s.nowy_klawisz)
+        s.protocol('WM_DELETE_WINDOW',s.schowaj);s.schowany=False;s.bind('<Key>',s.nowy_klawisz)
         threading.Thread(target=s.klawisze,daemon=True).start();threading.Thread(target=s.praca,daemon=True).start();s.zad.put(('ceny',False));s.sprawdz_wersje();s.after(40,s.petla);s.after(60000,s.swieze)
         s.attributes('-alpha',0.,'-topmost',s.u['wierzch']);s.deiconify();s.update_idletasks();ciemna_belka(s);ukryj_na_zrzucie(s);anim(s,220,lambda t:s.attributes('-alpha',t*s.u['krycie']/100))
     # ---------- ustawienia
@@ -87,6 +88,13 @@ class Okno(tk.Tk):
         s.u[k]=v;s.zapisz()
         if k in('tier','ile','boss','ile_duza','poziom','zasieg','wybuch','duza'): s.parametry();s.przelicz()
         if od_nowa: s.styl();s.buduj(s.sek)
+    def schowaj(s):
+        """X tylko chowa okno na pasek zadan: klawisze maja dzialac dalej"""
+        s.iconify()
+        if not s.schowany: s.schowany=True;s.powiadom('Działam dalej, klawisze też. Wyłączysz mnie w Ustawieniach','\ue73e',ZIELEN,4000)
+    def report_callback_exception(s,*a):
+        """pythonw nie ma konsoli, wiec blad przycisku znikalby bez sladu"""
+        open('blad.txt','a',encoding='utf8').write(''.join(traceback.format_exception(*a))+'\n')
     def koniec(s):
         if s.state()=='normal': s.u['geo']=s.geometry()
         s.zapisz();s.destroy()
@@ -268,7 +276,7 @@ class Okno(tk.Tk):
         else: tekst(r,'Aktualna',12,kol=SZARY).pack(side='right')
         g=grupa();r=wiersz(g,'\ue7e8','Start z Windowsem')
         def au(v): threading.Thread(target=lambda:s.q.put(('auto',(v,autostart.ustaw(v)))),daemon=True).start()
-        Przelacznik(r,autostart.jest(),au).pack(side='right');tekst(f,"This product isn't affiliated with or endorsed by Grinding Gear Games in any way.",10,kol=CIEMNY).pack(pady=px(6))
+        Przelacznik(r,autostart.jest(),au).pack(side='right');Guzik(wiersz(g,'\ue7e8','Wyłącz Poemocnika'),'Wyłącz',cmd=s.koniec,szer=150,wys=32).pack(side='right');tekst(f,"This product isn't affiliated with or endorsed by Grinding Gear Games in any way.",10,kol=CIEMNY).pack(pady=px(6))
     def krycie_okienek(s,v):
         if s.wynik and s.wynik.winfo_exists(): s.wynik.kr=v/100;s.wynik.attributes('-alpha',v/100)
     def lap(s,k): s.lapie=k;s.guz[k].napis('Naciśnij klawisz');s.info.config(text='Klawisz F1–F11 albo skrót z Ctrl lub Alt. Esc anuluje.');s.focus_force()
@@ -424,7 +432,8 @@ class Okno(tk.Tk):
             rz=w.get('rzadki');pyt=rynek.rzadki(rz,rynek._staty()) if rz else w['pyt'];r=rynek.oferty(pyt,s.c) if pyt else None
             if r:
                 w.update(cena=r['cena'],razem=r['cena'],oferty=r['ceny'],ofert=r['ile'],link=r['link']);w['rynek']=(w.get('luz') or 'To cena najtańszych podobnych. Twój może być wart więcej.') if r['nr'] or rz else ''
-            else: w['rynek']='Podobnych nikt teraz nie wystawia.'
+            else: w['rynek']='Podobnych nikt teraz nie wystawia.' if pyt else 'Nie ma w nim statystyk do porównania.'
+        except rynek.Odrzucone as e: open('blad.txt','a',encoding='utf8').write(f'Rynek odrzucił: {e}\n');w['rynek']='Rynek nie zna takiego przedmiotu.'
         except rynek.Limit: w['rynek']='Rynek prosi o przerwę. Spróbuj za kilka minut.'
         except Exception: open('blad.txt','a',encoding='utf8').write(traceback.format_exc()+'\n');w['rynek']='Rynek nie odpowiedział.'
         s.q.put(('cena2',w))
@@ -500,4 +509,21 @@ class Okno(tk.Tk):
 def zaokr(im,z):
     from PIL import ImageDraw
     i=im.resize((max(1,int(im.width*z)),max(1,int(im.height*z))),Image.LANCZOS);m=Image.new('L',(i.width*3,i.height*3),0);ImageDraw.Draw(m).rounded_rectangle((0,0,m.width-1,m.height-1),px(14)*3,fill=255);o=Image.new('RGB',i.size,TLO);o.paste(i,(0,0),m.resize(i.size,Image.LANCZOS));return o
-if __name__=='__main__': Okno().mainloop()
+def jedyny(czekaj=3000):
+    """False, gdy Poemocnik juz dziala: wtedy tylko pokazuje jego okno. Chwile czeka, bo po aktualizacji stara kopia dopiero sie zamyka"""
+    k=ctypes.WinDLL('kernel32');k.CreateMutexW.restype=ctypes.c_void_p;k.WaitForSingleObject.argtypes=[ctypes.c_void_p,wintypes.DWORD];jedyny.h=k.CreateMutexW(None,False,MUTEX)
+    if not jedyny.h or k.WaitForSingleObject(jedyny.h,czekaj)!=0x102: return True
+    h=win32gui.FindWindow('TkTopLevel','Poemocnik')
+    if h: win32gui.ShowWindow(h,9 if win32gui.IsIconic(h) else 5);ctypes.windll.user32.SetForegroundWindow(h)
+    return False
+def slad(t):
+    """krotki dziennik startow i zamkniec: start bez zamkniecia oznacza, ze program padl"""
+    try:
+        w=(open(SLAD,encoding='utf8').read().splitlines() if os.path.exists(SLAD) else [])[-60:]+[time.strftime('%Y-%m-%d %H:%M:%S ')+t];open(SLAD,'w',encoding='utf8').write('\n'.join(w)+'\n')
+    except OSError: pass
+if __name__=='__main__' and jedyny():
+    import faulthandler
+    os.makedirs('dane',exist_ok=True);awaria=open('dane/awaria.txt','a',encoding='utf8');faulthandler.enable(awaria)   # twarda awaria biblioteki tez zostawi slad
+    slad('start '+aktualizacja.WERSJA)
+    try: Okno().mainloop();slad('zamknięcie')
+    except BaseException: open('blad.txt','a',encoding='utf8').write(traceback.format_exc()+'\n');slad('błąd, szczegóły w blad.txt');raise

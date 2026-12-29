@@ -13,6 +13,8 @@ Liczy wszystko na tym komputerze, bez AI i bez tokenów. Uruchom: `Start.bat`.
 
 Po F7, F9 i F10 wynik pojawia się w małym okienku nad grą. Zostaje, dopóki go nie zamkniesz, i można je przesunąć. Klawisze zmienisz w Ustawieniach.
 
+**X** w głównym oknie tylko chowa je na pasek zadań, klawisze działają dalej. Program wyłączysz w Ustawieniach. Drugie uruchomienie pokazuje okno, które już działa.
+
 ## Sekcje
 - **Ekspedycja:** kamienie, nagrody i mapka z planem.
 - **Ceny:** ostatnio sprawdzone przedmioty. Ceny z poe.ninja odświeżają się same co 30 minut.

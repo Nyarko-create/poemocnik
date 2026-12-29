@@ -11,7 +11,14 @@ STATY=[(r'\+(\d+)[^%\n]*to Level of all Spell Skills','explicit.stat_124131830',
 (r'\+(\d+)[^%\n]*to maximum Life','explicit.stat_3299347043','życie'),(r'\+(\d+)[^%\n]*to maximum Mana','explicit.stat_1050105434','mana'),
 (r'\+(\d+)[^%\n]*to Spirit','explicit.stat_3981240776','Spirit'),(r'\+(\d+)[^%\n]*to maximum Energy Shield','explicit.stat_3489782002','Energy Shield'),
 (r'(\d+)[^%\n]*% increased maximum Energy Shield','explicit.stat_2482852589','% Energy Shield')]
-KLASY={'Rings':'accessory.ring','Amulets':'accessory.amulet','Belts':'accessory.belt','Body Armours':'armour.chest','Gloves':'armour.gloves','Boots':'armour.boots','Helmets':'armour.helmet','Shields':'armour.shield','Foci':'armour.focus','Staves':'weapon.staff','Wands':'weapon.wand'}
+KLASY={'Rings':'accessory.ring','Amulets':'accessory.amulet','Belts':'accessory.belt','Body Armours':'armour.chest','Gloves':'armour.gloves','Boots':'armour.boots','Helmets':'armour.helmet','Shields':'armour.shield','Foci':'armour.focus','Staves':'weapon.staff','Wands':'weapon.wand',
+'One Hand Swords':'weapon.onesword','Two Hand Swords':'weapon.twosword','One Hand Axes':'weapon.oneaxe','Two Hand Axes':'weapon.twoaxe','One Hand Maces':'weapon.onemace','Two Hand Maces':'weapon.twomace','Quarterstaves':'weapon.warstaff','Spears':'weapon.spear','Flails':'weapon.flail','Bows':'weapon.bow','Crossbows':'weapon.crossbow','Sceptres':'weapon.sceptre','Claws':'weapon.claw','Daggers':'weapon.dagger','Talismans':'weapon.talisman',
+'Bucklers':'armour.buckler','Quivers':'armour.quiver','Jewels':'jewel','Life Flasks':'flask.life','Mana Flasks':'flask.mana','Charms':'flask.charm'}
+def baza(p):
+    """baza znana rynkowi albo None. Niebieskie przedmioty maja w opisie tylko pelna nazwe ('Mystic Sapphire of Energy'), a rynek odrzuca ja jako typ"""
+    if p['rzad']!='Magic': return p['baza'].replace('Superior ','')
+    m=re.search(r"(?:Time-Lost )?\b(?:Ruby|Emerald|Sapphire|Diamond)\b(?! Charm)|\w+ (?:Life|Mana) Flask|\w+ Charm\b",p['nazwa']) if p['klasa'] in('Jewels','Life Flasks','Mana Flasks','Charms') else None
+    return m[0] if m else None
 def link(q): return f'https://www.pathofexile.com/trade2/search/poe2/{urllib.parse.quote(LIGA)}?q='+urllib.parse.quote(json.dumps(q,separators=(',',':')))
 def _pyt(typ=None,nazwa=None,kat=None,rzad=None,staty=(),mapa=()):
     q={'status':{'option':'securable'},'stats':[{'type':'and','filters':[{'id':i,'value':{'min':m}} for i,m in staty]}],'filters':{}}
