@@ -8,7 +8,7 @@ APLIKACJA=os.path.dirname(os.path.abspath(__file__))
 PACZKA='aplikacja.zip';KOPIA='kopia_przed';LIMIT=30*1024*1024;LIMIT_PO=150*1024*1024
 ROZSZERZENIA=('.py','.pyw','.md','.txt','.bat','.json','.npz','.npy','.png','.webp')
 # Start.bat i README.md sa w kopii przenosnej inne niz w repozytorium, wiec tez ich nie ruszamy
-CHRONIONE_PLIKI=('dane/ustawienia.json','dane/lupy.json','dane/ceny.json','start.bat','readme.md')
+CHRONIONE_PLIKI=('dane/ustawienia.json','dane/lupy.json','dane/farma.json','dane/ceny.json','start.bat','readme.md')
 CHRONIONE_FOLDERY=('python','dane/ostatnie','.git',KOPIA)
 class BladAktualizacji(Exception):
     """tekst wyjatku mozna pokazac uzytkownikowi"""
@@ -23,6 +23,15 @@ def _numer(w):
     n=[int(x) for x in m[1].split('.')]
     while n and not n[-1]: n.pop()
     return tuple(n)
+def zmiany(od='',folder=None):
+    """[(wersja, [(naglowek albo None, tekst albo None)])] z zmiany.txt, od najnowszej. Tylko wersje nowsze niz `od` i nie nowsze niz program"""
+    try: l=open(os.path.join(folder or APLIKACJA,'zmiany.txt'),encoding='utf-8-sig').read().splitlines()
+    except (OSError,UnicodeError): return []
+    o=[];ta=_numer(wersja(folder)) or ()
+    for x in l:
+        if x.startswith('# '): o.append((x[2:].strip(),[]))
+        elif x.strip() and o: o[-1][1].append((x[3:].strip(),None) if x.startswith('## ') else (None,x.lstrip('- ').strip()))
+    return [q for q in o if (_numer(od) or ())<(_numer(q[0]) or ())<=ta]
 def _adres_ok(url,prefiks):
     return url.startswith(prefiks) and re.fullmatch(r'[A-Za-z0-9._-]+/'+re.escape(PACZKA),url[len(prefiks):]) is not None and '..' not in url
 def _otworz(url,czas):

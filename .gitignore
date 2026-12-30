@@ -13,6 +13,7 @@ testy/*
 dane/staty.json
 dane/ostatnie/
 dane/lupy.json*
+dane/farma.json*
 dane/ikonki/
 dane/skany/
 dane/przebieg.txt

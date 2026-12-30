@@ -18,7 +18,8 @@ Spisane z kodu 2026-12-28. Zmieniasz wagę w kodzie, zmień też tutaj.
 - Jeśli kolejny widok pasuje do poprzedniej mapki, wraca poprzednia.
 
 ## 3. Nagroda z kamienia (`nagrody.py`, `licz`)
-- Pasują tylko nagrody zgodne z widocznymi runami, liczbą kółek i poziomem mapy (64 + Tier).
+- Zwykła ekspedycja ma własny model (`mala.py`), duża własny (`duza.py`, `ZASADY-DUZA.md`).
+- Pasują tylko nagrody zgodne z widocznymi runami, liczbą kółek i poziomem mapy (64 + Tier). Przepis musi zająć wszystkie kółka: sprawdzone w książce w grze 2026-12-29. Krótsze przepisy działają tylko w dużej ekspedycji.
 - Wybierana jest najdroższa. Nagroda z groźną koroną liczy się jak 65% ceny (szacunek).
 - Kliknięcie innej nagrody ma pierwszeństwo.
 - Od 2,5 Ex kamień jest opłacalny (zielony). Tańszy dostaje „pomiń” i plan go omija.
@@ -76,3 +77,18 @@ Ma osobny model i osobne zasady: `ZASADY-DUZA.md`.
 - Zasięg i wybuch: premie procentowe z modyfikatorów obszaru, liczone od 42 i 12,6.
 - Widok, którego nie da się dokleić, jest pomijany, a mapka zostaje. Nową zaczyna się klawiszem F8 albo zmianą trybu.
 - Łupy z dużych nie zmieniają wartości skrzyń w zwykłych.
+
+## Doradca map i Farma (2026-12-30, `doradca.py`, `farma.py`)
+- Mapa z 4 modami ma 2 miejsca na tablety, z 6 modami 3 miejsca i zero wskrzeszeń. Źródło: mgn.gg.
+- T16 powstaje tylko przez Vaal Orb na T15. Sprawdzone na rynku: ponad 100 tys. T16 i żadnego nieskorumpowanego. Trzy T14 dają T15.
+- T15 z Irradiated ma potwory na poziomie 80, a rzadkie potwory i bossowie dają przedmioty o 2 poziomy wyższe. Źródło: poradniki, nie sprawdzone w grze.
+- „Rozważ sprzedaż” od 40 Ex (szacunek).
+- Ocena mapy liczy tylko czerwone modyfikatory (szacunek, zatwierdzone 2026-12-30). „Każda”: 0 = wchodź, 1 = ostrożnie, 2 = nie wchodź. Lich: „nie wchodź” od 3, bo gracz robi mapy z 6 modami i nie ginie.
+- Czerwone: niższe maksymalne odporności, przebijanie odporności, wolniejsze odzyskiwanie, krytyki, Elemental Weakness, brak obrażeń przez 3 z 10 sekund. Powtarzają się w poradnikach (ExileHUD, Dads of Exile), dwa ostatnie to nasz wybór.
+- Żółte: zależne od postaci i groźne mody Desecrated. Nie zmieniają oceny. U Licha żółte są słabsze klątwy i mody Desecrated, a tego, co go nie dotyczy, program nie pokazuje.
+- Trucizna i krwawienie są dla Licha szare: ma Eternal Life, życie się nie zmienia, dopóki jest Energy Shield. Bez tej pasywki trzeba dać żółty.
+- Symulacja map T15 z 6 modami (równe szanse modów): „nie wchodź” 23% dla „Każda”, 4% dla Licha. Po Vaal Orbie 26% i 5%.
+- Przed każdą zmianą w programie najpierw opisz ją użytkownikowi i poczekaj na zgodę.
+- Zysk z farmienia = zmiana stanu skrytki po dzisiejszych cenach + sprzęt - tablety (średnia cena niebieskiego / 10 użyć).
+- Zakładka czytana drugi raz zastępuje poprzednią, gdy ma co najmniej 60% tych samych rzeczy (szacunek).
+- Kroki strategii w `farma.py` pochodzą z poradników do 1.0 z grudnia 2026. Mogą się zestarzeć.

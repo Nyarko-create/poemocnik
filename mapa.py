@@ -1,6 +1,7 @@
 """Mapka ekspedycji: polozenie z minimapy i ekranu, skladanie kilku widokow, plan ladunkow jednym ciagiem.
 Jednostka = 1 px minimapy przy zrzucie o wysokosci 656. Gracz stoi zawsze w srodku minimapy."""
 import os,json,itertools
+from functools import lru_cache
 import numpy as np
 from PIL import Image,ImageDraw,ImageFont
 from scipy.ndimage import maximum_filter,uniform_filter,label,find_objects
@@ -12,6 +13,7 @@ IK=np.load(os.path.join(D,'ikony.npz'));ZN=np.load(os.path.join(D,'znaki.npz')) 
 PR=12.6      # promien wybuchu
 # wartosci w Ex; skrzynia z ceny Expedition Tablet, zlota i boss to zalozenia (ZASADY.md, punkt 4)
 EX=dict(skrzynia=1.5,zlota=14,boss=30);NIEB=2.   # duza niebieska skrzynia liczy sie jak dwie biale (zalozenie)
+KR=np.array([(np.cos(k*np.pi/8)*v,np.sin(k*np.pi/8)*v) for v in(1.8,2.4,3.1,4) for k in range(16)])   # gdzie moze stanac numer ladunku
 ZASIEG=42.   # najdluzszy sprawdzony odstep ladunkow
 def na_plask(x,y): q=HI@[x,y,1];return (q[:2]/q[2])
 def na_ekran(u,v): q=H@[u,v,1];return (q[:2]/q[2])
@@ -25,6 +27,13 @@ def kadr(im):
     if od==0 and n.width in(SZER,SZER-1): n.info['od']=0;return n,n,0
     # 3440 px to po zmniejszeniu 1567, stad -1 przy prawej krawedzi
     a=Image.new('RGB',(SZER,n.height));b=a.copy();a.paste(n,(od,0));b.paste(n,(SZER-1-n.width,0));a.info['od']=od;return a,b,od
+def znak_x(n,u,v):
+    """czy w tym miejscu minimapy naprawde jest znak X. Prawdziwe bossy maja 0.65-0.84, a snieg i potwory przeswitujace przez minimape najwyzej 0.50"""
+    b=DU.MP*n.height/1440;a=np.asarray(n.resize((DU.MP,DU.MP),Image.LANCZOS,box=(n.width-b,0,n.width,b)),np.float32)
+    if 'iks' not in _X: _X['iks']=DU._wzor(*DU.RODZAJE['iks'][:2])
+    x,y=int(DU.SR[0]+u*DU.JED),int(DU.SR[1]+v*DU.JED);x0,y0=max(0,x-26),max(0,y-26);c=DU.zgodnosc(a[y0:y+27,x0:x+27],*_X['iks'])
+    return float(c[max(0,y-10-y0):y+11-y0,max(0,x-10-x0):x+11-x0].max())
+_X={};XPROG=.58
 def minimapa(n,srodek=None):
     """[(typ,u,v)] wzgledem gracza; ikony przyklejone do krawedzi sa pominiete"""
     a=np.asarray(n,np.float32)[0:180,1385:1568];C={k:sum(S.ncc(a[...,i],IK[k][...,i]) for i in range(3))/3 for k in IK.files};o=[]
@@ -34,7 +43,8 @@ def minimapa(n,srodek=None):
         u,v=x+1385-GR[0],y-GR[1]
         if abs(u)>67 or v<-68 or v>66: continue
         w=lambda k:C[k][max(0,y-1):y+2,max(0,x-1):x+2].max();r=w('boss')-w('kamien')
-        if r>.06: o.append(('boss',u,v))
+        if r>.06:
+            if znak_x(n,u,v)>XPROG: o.append(('boss',u,v))
         elif r<-.08 and (m[y,x]>.72 or r<-.15): o.append(('kamien',u,v))
     d=C['deto'];mx=(d==maximum_filter(d,9))&(d>.8)
     q=[(d[y,x],x+1385-GR[0],y-GR[1]) for y,x in zip(*np.nonzero(mx))];q=[z for z in q if abs(z[1])<=67 and -68<=z[2]<=66]
@@ -54,25 +64,38 @@ def widoczne(x,y,od=0):
     if od and not max(od,0)+6<=x<SZER-max(od,0)-6: return False   # brzeg obrazu udaje ksztalt znaku
     l,p=x-od,x+od;return l>=0 and p<1385 and 0<=y<650 and not(y>500 and(l<310 or p>1160)) and not(y<56 and l<110) and not(y<105 and l<48)
 def ranga(d,p):
-    """0 biala (maly znak), 1 niebieska, 2 zolta (duze znaki). d: o ile lepiej pasuje duzy wzor niz maly, p: wycinek 36x36.
-    Sama barwa nie wystarcza: bialy znak na piasku albo przy ogniu tez jest zolty"""
-    yy,xx=np.mgrid[:36,:36];q=p[np.hypot(yy-18,xx-18)<12].astype(float);q=q[np.argsort(q.max(1),kind='stable')];k=[]
-    for a,b in((.3,.6),(.6,.8)): m=q[int(a*len(q)):int(b*len(q))].mean(0);k.append((m[0]-m[2])/(m.mean()+5))
-    k=sum(k)/2;return (2 if k>.08 else 1) if d>.04 or(d>-.05 and abs(k)>.2) else 0
+    """0 biala (maly znak), 1 niebieska, 2 zolta (duze znaki). d: o ile lepiej pasuje duzy wzor niz maly, p: wycinek 80x80.
+    Sama barwa plotna nie wystarcza: na piasku i w niebieskim swietle bialy znak tez ma kolor, wiec liczy sie tez ziemia obok"""
+    b=lambda m:(m[0]-m[2])/(m.mean()+5);yy,xx=np.mgrid[:80,:80];r=np.hypot(yy-40,xx-40);q=p[r<12].astype(float);q=q[np.argsort(q.max(1),kind='stable')]
+    k=sum(b(q[int(a*len(q)):int(c*len(q))].mean(0)) for a,c in((.3,.6),(.6,.8)))/2
+    if k>.15 and d>-.02: return 2
+    if d>.1 or k<-.15 and d>.03 or k<-.45 and d>-.05: return 1
+    if k>=-.15 or d<=-.17: return 0
+    z=p[(r>24)&(r<36)].astype(float);z=z[z.max(1)>8]   # znak widziany z boku pasuje do malego wzoru, ale plotno odcina sie od ziemi
+    return int(len(z)>0 and k-b(np.median(z,0))<-.35)
+SLABY=3.5   # ponizej siec zwykle widzi skaly, potwory i ikony z opisow
+def poswiata(p):
+    """czy w srodku wycinka 80x80 jest jasny symbol z niebieska poswiata: tak wyglada niebieska choragiewka widziana mocno z boku.
+    Fioletowe ikony umiejetnosci maja za malo zieleni"""
+    yy,xx=np.mgrid[:80,:80];q=p[np.hypot(yy-40,xx-40)<14].astype(float);g=q.mean(1);j=np.percentile(g,95);r,z,b=q[g>=j].mean(0);s=(r+z+b)/3
+    return bool(j>210 and j-np.median(g)>105 and .05<(b-r)/s<.2 and (z-(r+b)/2)/s>-.02)
 def skrzynie(n,prog=0.):
     """[(wynik,x,y,ile_w_dol_do_ziemi,ranga)]: szybkie sito po ksztalcie, potem siec"""
     ng=S.szary(n);a=np.asarray(n);od=n.info.get('od',0);C=[]
     for w in WZ:
         r=w.shape[0]//2;yy,xx=np.mgrid[-r:r+1,-r:r+1];C.append(S.ncc(ng,w,np.hypot(yy,xx)<=r+.5))
-    m=np.max(C,0);p=np.pad(a,((18,18),(18,18),(0,0)))
+    m=np.max(C,0);p=np.pad(a,((40,40),(40,40),(0,0)))
     q=[(int(x),int(y)) for y,x in zip(*np.nonzero((m==maximum_filter(m,11))&(m>.40))) if widoczne(x,y,od)]
     if not q: return []
-    w=siec.ocen(np.stack([p[y:y+36,x:x+36] for x,y in q]));z=[]
+    w=siec.ocen(np.stack([p[y+22:y+58,x+22:x+58] for x,y in q]));z=[]
     for i in np.argsort(-w):
         if w[i]<=prog: break
         x,y=q[i]
         if any(np.hypot(x-t[1],y-t[2])<22 for t in z): continue
-        d=float(C[2][max(0,y-3):y+4,max(0,x-3):x+4].max()-C[0][max(0,y-3):y+4,max(0,x-3):x+4].max());g=ranga(d,p[y:y+36,x:x+36])
+        d=float(C[2][max(0,y-3):y+4,max(0,x-3):x+4].max()-C[0][max(0,y-3):y+4,max(0,x-3):x+4].max());g=ranga(d,p[y:y+80,x:x+80])
+        if w[i]<SLABY:
+            if not poswiata(p[y:y+80,x:x+80]): continue
+            g=1
         z.append((float(w[i]),x,y,72 if d>0 or g else 36,g))
     return z
 
@@ -105,6 +128,8 @@ def mury(im):
         if max(q[0].stop-q[0].start,q[1].stop-q[1].start)<13: L[q][L[q]==i]=0
     return m&(L>0),nap   # pod nickiem nic nie wiadomo, sciane dopowiedza inne widoki
 
+@lru_cache(64)
+def _czc(n): return ImageFont.truetype('seguisb.ttf',n)
 class Mapa:
     def __init__(s): s.ob=[];s.tlo=[];s.sc=[];s.srodek=np.zeros(2);s.nr=0;s.pr=PR;s.stara=None;s.wrocil=False;s.braki={};s.mur=[]
     def _dodaj(s,typ,p,**k):
@@ -282,25 +307,34 @@ class Mapa:
     def kopia(s):
         """migawka do rysowania w innym watku"""
         m=Mapa();m.ob=[dict(o) for o in s.ob];m.ciag=list(getattr(s,'ciag',[]));m.tlo=list(s.tlo);m.pr=s.pr;m.braki=dict(s.braki);m.mur=list(s.mur);return m
-    def rysuj(s,mw=1300,mh=900,skala=11.,zn=1.):
+    def rysuj(s,mw=1300,mh=900,skala=11.,zn=1.,wid=None):
+        """wid = (x,y,skala): srodek i przyblizenie w jednostkach mapki; bez niego widac calosc.
+        Znaki rosna wolniej niz mapka, wiec po przyblizeniu sie rozsuwaja"""
         pk=[o['p'] for o in s.ob]+list(getattr(s,'ciag',[]))
         if not pk: return None
         a=np.array(pk);l,g=a.min(0)-[17,20];r,b=a.max(0)+[17,17];skala=min(skala,mw/(r-l),mh/(b-g))
         # wypelnij cale miejsce, zamiast zostawiac puste pasy
-        dx,dy=max(0,min(mw/skala-(r-l),(r-l)*.6)),max(0,min(mh/skala-(b-g),(b-g)*.6));l,r,g,b=l-dx/2,r+dx/2,g-dy/2,b+dy/2;w,h=int((r-l)*skala),int((b-g)*skala)
+        dx,dy=max(0,min(mw/skala-(r-l),(r-l)*.6)),max(0,min(mh/skala-(b-g),(b-g)*.6));l,r,g,b=l-dx/2,r+dx/2,g-dy/2,b+dy/2;w,h=int((r-l)*skala),int((b-g)*skala);s.calosc=((l+r)/2,(g+b)/2,skala)
+        if wid: zn*=min(1.6,max(1,wid[2]/skala)**.35);x,y,skala=wid;w,h=int(mw),int(mh);l,g=x-w/skala/2,y-h/skala/2
         im=Image.new('RGB',(w,h),(26,24,30))
-        for n,c in s.tlo:
-            M=H@np.array([[1/skala,0,l-c[0]],[0,1/skala,g-c[1]],[0,0,1]]);M=M/M[2,2]
-            q=n.convert('RGBA');A=Image.new('L',n.size,0);dd=ImageDraw.Draw(A);od=n.info.get('od',0);l_,p_=max(od,0),min(1384-od,1567-max(od,0));dd.rectangle((l_,30,p_,500),fill=255);dd.rectangle((312+od,500,1158-od,640),fill=255);115+od>0 and dd.rectangle((0,0,115+od,100),fill=0);q.putalpha(A)
-            z=q.transform((w,h),Image.PERSPECTIVE,M.ravel()[:8],Image.BILINEAR);im.paste(Image.eval(z.convert('RGB'),lambda v:int(v*.72)),(0,0),z.getchannel('A'))
-        d=ImageDraw.Draw(im,'RGBA');f=lambda n:ImageFont.truetype('seguisb.ttf',max(9,round(n*zn)));X=lambda p:((p[0]-l)*skala,(p[1]-g)*skala)
+        if not hasattr(s,'_kaf'):   # przyciemnione widoki bez interfejsu gry i ich rogi na mapce: raz na migawke
+            s._kaf=[]
+            for n,c in s.tlo:
+                A=Image.new('L',n.size,0);dd=ImageDraw.Draw(A);od=n.info.get('od',0);l_,p_=max(od,0),min(1384-od,1567-max(od,0));dd.rectangle((l_,30,p_,500),fill=255);dd.rectangle((312+od,500,1158-od,640),fill=255);115+od>0 and dd.rectangle((0,0,115+od,100),fill=0)
+                q=n.convert('RGB').point(lambda v:int(v*.72)).convert('RGBA');q.putalpha(A);R=np.array([na_plask(*z)+c for z in((l_,30),(p_,30),(l_,640),(p_,640))]);s._kaf.append((q,c,R.min(0),R.max(0)))
+        for q,c,a0,a1 in s._kaf:
+            x0,y0=max(0,int((a0[0]-l)*skala)-1),max(0,int((a0[1]-g)*skala)-1);x1,y1=min(w,int((a1[0]-l)*skala)+2),min(h,int((a1[1]-g)*skala)+2)
+            if x0>=x1 or y0>=y1: continue
+            M=H@np.array([[1/skala,0,x0/skala+l-c[0]],[0,1/skala,y0/skala+g-c[1]],[0,0,1]]);M=M/M[2,2];z=q.transform((x1-x0,y1-y0),Image.PERSPECTIVE,M.ravel()[:8],Image.BILINEAR);im.paste(z,(x0,y0),z)
+        d=ImageDraw.Draw(im,'RGBA');f=lambda n:_czc(max(9,round(n*zn)));X=lambda p:((p[0]-l)*skala,(p[1]-g)*skala)
         t=lambda q,x,k='white',n=17,an='mm':d.text(q,x,fill=k,font=f(n),anchor=an,stroke_width=max(2,round(3*zn)),stroke_fill='black')
         ci=getattr(s,'ciag',[]);rx,ry=s.pr*skala,s.pr/1.12*skala;det=next((o for o in s.ob if o['typ']=='deto'),None)
         for p in ci: q=X(p);d.ellipse((q[0]-rx,q[1]-ry,q[0]+rx,q[1]+ry),fill=(255,90,40,55),outline=(255,130,60),width=3)
         if ci and det is not None:
             L=[X(det['p'])]+[X(p) for p in ci];d.line(L,fill=(255,205,0),width=max(3,round(5*zn)))
         nr=0
-        mu=s.przeszkody()
+        if not hasattr(s,'_mu'): s._mu=s.przeszkody()   # rysuje sie tylko migawka, wiec sciany sa juz stale
+        mu=s._mu
         if mu is not None and mu[0].any():
             y,x=np.nonzero(mu[0]);e=max(1.5,skala*.32)
             for a_,b_ in zip(x+mu[1],y+mu[2]):
@@ -315,5 +349,19 @@ class Mapa:
             elif o['typ']=='boss': d.ellipse((q[0]-16*zn,q[1]-16*zn,q[0]+16*zn,q[1]+16*zn),fill=(140,50,200),outline='white',width=3);t(q,'X');t((q[0],q[1]+27*zn),'BOSS',(220,150,255),15)
             elif o['typ']=='deto': d.rectangle((q[0]-12*zn,q[1]-12*zn,q[0]+12*zn,q[1]+12*zn),fill=(230,150,0),outline='white',width=3);t((q[0],q[1]+24*zn),'DETONATOR',(255,205,0),14)
             else: d.polygon([(q[0],q[1]-18*zn),(q[0]+16*zn,q[1]),(q[0],q[1]+18*zn),(q[0]-16*zn,q[1])],fill=o.get('kolor',(110,110,110)),outline='white',width=3);t(q,o.get('litera','?'));t((q[0],q[1]-30*zn),o.get('opis',''),(130,255,160) if o.get('dobry') else 'white',14)
-        for i,p in enumerate(ci,1): q=X(p);d.ellipse((q[0]-16*zn,q[1]-16*zn,q[0]+16*zn,q[1]+16*zn),fill=(215,30,30),outline='white',width=3);d.text(q,str(i),fill='white',font=f(20),anchor='mm')
+        # numer staje obok, gdy zaslonilby znak; kropka i kreska pokazuja dokladne miejsce ladunku
+        zaj=[]
+        for o in s.ob:
+            q=X(o['p']);R=(9 if o.get('poza') else 20 if o.get('rodzaj') and o['typ']!='kamien' else {'skrzynia':12,'deto':15}.get(o['typ'],18))*zn;zaj.append((q[0]-R,q[1]-R,q[0]+R,q[1]+R))
+            if o.get('poza') or o.get('rodzaj') and o['typ']!='kamien': continue
+            n,dy,m=('BOSS',27,15) if o['typ']=='boss' else ('DETONATOR',24,14) if o['typ']=='deto' else (o.get('opis',''),-30,14) if o['typ']=='kamien' else ('',0,0)
+            if n: k=f(m).getlength(n)/2+3*zn;zaj.append((q[0]-k,q[1]+(dy-10)*zn,q[0]+k,q[1]+(dy+10)*zn))
+        R=16*zn;P=[X(p) for p in ci];kr=[(a-5*zn,b-5*zn,a+5*zn,b+5*zn) for a,b in P]
+        for i,q in enumerate(P):
+            C=np.vstack([[q],np.array(q)+R*KR]);E=np.array(zaj+kr[:i]+kr[i+1:])[None];x,y=C[:,:1],C[:,1:]
+            k=(np.clip(np.minimum(x+R,E[...,2])-np.maximum(x-R,E[...,0]),0,None)*np.clip(np.minimum(y+R,E[...,3])-np.maximum(y-R,E[...,1]),0,None)).sum(1)/R/R+.25*np.hypot(*(C-q).T)/R
+            if 0<=q[0]<=w and 0<=q[1]<=h: k+=5*((C<R)|(C>[w-R,h-R])).any(1)
+            n=int(k.argmin());c=tuple(C[n]);zaj.append((c[0]-R,c[1]-R,c[0]+R,c[1]+R))
+            if n: d.line([c,q],fill='white',width=max(2,round(4*zn)));d.ellipse(kr[i],fill=(215,30,30),outline='white',width=max(1,round(2*zn)))
+            d.ellipse((c[0]-R,c[1]-R,c[0]+R,c[1]+R),fill=(215,30,30),outline='white',width=max(2,round(3*zn)));d.text(c,str(i+1),fill='white',font=f(20),anchor='mm')
         s.uklad=(l,g,skala);return im

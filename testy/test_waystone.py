@@ -18,7 +18,7 @@ g=mapa('{ Prefix Modifier "A" (Tier: 1) — Elemental }','-7(-8--6)% maximum Pla
     'Players have 38(40-36)% less Recovery Rate of Life and Energy Shield','Monsters deal 17(15-19)% of Damage as Extra Chaos',rv=0,dopisek='\n--------\nCorrupted')
 w=ocen(g)
 assert w['werdykt']=='nie' and (3,'Maksymalne odporności -7%') in w['zle'] and not w['nieznane'],w
-assert (2,'Brak wskrzeszeń') in w['zle'] and w['opis'].startswith('Nie wchodź')
+assert ocen(g,OGOLNY)['werdykt']=='nie' and w['opis'].startswith('Nie wchodź')
 
 # niezidentyfikowana, biala, nie-mapa
 w=ocen(mapa(dopisek='Unidentified'))
@@ -118,4 +118,14 @@ assert w['nieznane']==['Monsters summon 3 Angry Geese on Death'] and w['werdykt'
 # profile
 m=mapa('Monsters are Armoured')
 assert not ocen(m)['zle'] and ocen(m,OGOLNY)['zle'] and ocen(m,profil_z({'pancerni':3}))['werdykt']=='uwazaj'
+# werdykt licza tylko czerwone: 0 / 1 / 2 / 3
+CZ=['-7% maximum Player Resistances','Monster Damage Penetrates 13% Elemental Resistances','Monsters have 220% increased Critical Hit Chance\nMonsters have +23% Critical Damage Bonus']
+ZO=['Monsters deal 17% of Damage as Extra Fire','Monsters have 30% chance to Poison on Hit','Monsters are Evasive']
+for ile,og,li in((0,'dobra','dobra'),(1,'uwazaj','uwazaj'),(2,'nie','uwazaj'),(3,'nie','nie')):
+    m=mapa(*CZ[:ile],*ZO,rv=0);assert (ocen(m,OGOLNY)['werdykt'],ocen(m)['werdykt'])==(og,li),(ile,ocen(m,OGOLNY),ocen(m))
+kol=lambda x,p:max([w for w,_ in ocen(mapa(x),p)['zle']],default=0)
+for x,og,li in(('Players are periodically Cursed with Elemental Weakness',3,3),('Players have 38% less Recovery Rate of Life and Energy Shield',3,3),('Players and their Minions deal no damage for 3 out of every 10 seconds',3,3),
+    ('Monsters have 20% chance to inflict Bleeding on Hit',2,1),('Monsters have 30% chance to Poison on Hit',2,1),('45% less effect of Curses on Monsters',2,2),('Monsters inflict 1 Grasping Vines on Hit',2,2),('Area is overrun by the Abyssal',2,2),('28% more Monster Life',1,1)):
+    assert (kol(x,OGOLNY),kol(x,PROFIL))==(og,li),x
+assert '(groźne przy Energy Shield)' in ocen(mapa(ZO[1]),OGOLNY)['zle'][0][1] and '(' not in ocen(mapa(ZO[1]))['zle'][0][1]
 print('waystone OK')

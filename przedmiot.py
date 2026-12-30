@@ -1,6 +1,6 @@
 """Cena przedmiotu ze skopiowanego opisu (Ctrl+C w grze). Na rynek ida tylko nazwa bazy i liczby do porownania."""
 import re,json,urllib.parse
-import waystone
+import waystone,doradca
 from ceny import LIGA
 # statystyki, ktore podnosza cene; id ze strony handlu
 STATY=[(r'\+(\d+)[^%\n]*to Level of all Spell Skills','explicit.stat_124131830','poziom wszystkich czarów'),
@@ -42,7 +42,7 @@ def czytaj(t):
         nag.append(x)
     st=re.match(r'([\d,.\s]+)/',g('Stack Size'));ile=int(re.sub(r'\D','',st[1])) if st else 1
     return dict(klasa=g('Item Class'),rzad=g('Rarity'),nazwa=nag[0] if nag else '?',baza=nag[1] if len(nag)>1 else (nag[0] if nag else ''),ile=ile,tekst=t,nieznany='Unidentified' in t)
-def wycen(t,c,profil=None):
+def wycen(t,c,profil=None,moja=()):
     """-> dict(tytul, cena, razem, opis, link) albo None"""
     p=czytaj(t)
     if not p: return None
@@ -63,11 +63,11 @@ def wycen(t,c,profil=None):
     if m:
         w=[u for u in c['unikaty'] if u[0]==m[1]];uz=re.search(r'(\d+)\D*uses? remaining',t)
         ex=[u for u in w if u[2]==p['rzad']] or w
-        if ex: return dict(tytul=f'{m[1]} ({p["rzad"]})',cena=min(u[3] for u in ex),razem=min(u[3] for u in ex),ile=1,opis='Średnia dla pełnych tabletów.'+(f' Zostało użyć: {uz[1]}.' if uz else ''),link=_zap(m[1],rzad=p['rzad'].lower()))
+        if ex: return dict(tytul=f'{m[1]} ({p["rzad"]})',cena=min(u[3] for u in ex),razem=min(u[3] for u in ex),ile=1,opis='Średnia dla pełnych tabletów.'+(f' Zostało użyć: {uz[1]}.' if uz else ''),link=_zap(m[1],rzad=p['rzad'].lower()),porady=doradca.tablet(m[1].split()[0],p['rzad'],t,c,moja))
     w=re.search(r'Waystone \(Tier (\d+)\)',t)
     if w:
         ma=[(k,int(int(x[1])*.85)) for k,o in MAPA if (x:=re.search(o+r': \+?(\d+)',t))];r=p['rzad'].lower()
-        return dict(tytul=w[0],cena=None,razem=None,ile=1,**_waystone(t,profil),link=_zap(w[0],rzad=r,mapa=ma),pyt=[_pyt(w[0],rzad=r,mapa=ma)]+([_pyt(w[0],rzad=r)] if ma else []),luz='Zwykła cena tego Tier, takich samych nie ma.')
+        return dict(tytul=w[0],cena=None,razem=None,ile=1,**_waystone(t,profil,p['rzad'],c),link=_zap(w[0],rzad=r,mapa=ma),pyt=[_pyt(w[0],rzad=r,mapa=ma)]+([_pyt(w[0],rzad=r)] if ma else []),luz='Zwykła cena tego Tier, takich samych nie ma.')
     if p['baza'] in('Inscribed Ultimatum','Djinn Barya') or n in('Inscribed Ultimatum','Djinn Barya'):   # cena zalezy od poziomu obszaru
         q=_pyt(p['baza'] if 'Ultimatum' in p['baza'] or 'Barya' in p['baza'] else n);l=re.search(r'Area Level: (\d+)',t)
         if l: q['query']['filters']['misc_filters']={'filters':{'area_level':{'min':int(l[1]),'max':int(l[1])}}}
@@ -83,6 +83,6 @@ def wycen(t,c,profil=None):
         return dict(tytul=f'{n} ({p["baza"]})',cena=None,razem=None,ile=1,opis='Najlepsze: '+', '.join(f'{z[3]} {z[4]}' for z in zn)+'.',link=_zap(kat=KLASY[p['klasa']],staty=[(z[1],z[2]) for z in zn]),rzadki=t)
     if p['rzad']=='Normal': return dict(tytul=n,cena=None,razem=None,ile=1,opis='Biała baza.',link=_zap(p['baza'].replace('Superior ',''),rzad='normal'),pyt=[_pyt(p['baza'].replace('Superior ',''),rzad='normal')])
     return dict(tytul=f'{n} ({p["baza"]})',cena=None,razem=None,ile=1,opis='Nie ma w nim znanych cennych statystyk.',link=_zap(p['baza']) if p['rzad']=='Rare' else None,**({'rzadki':t} if p['rzad'] in('Rare','Magic') and not p['nieznany'] else {}))
-def _waystone(t,profil):
+def _waystone(t,profil,rzad='Rare',c=None):
     r=waystone.ocen(t,profil) or dict(werdykt='uwazaj',opis='Nie umiem przeczytać tej mapy.',zle=[],dobre=[],nieznane=[],wskrzeszenia=None);w=r['wskrzeszenia']
-    return dict(werdykt=r['werdykt'],zle=[list(z) for z in r['zle']],opis=' '.join(filter(None,[f'Wskrzeszenia: {w}.' if w is not None and w>1 else '','Zyskujesz: '+', '.join(r['dobre'])+'.' if r['dobre'] else '','Nie znam: '+'; '.join(r['nieznane'])+'.' if r['nieznane'] else '','' if r['zle'] else r['opis']])))
+    return dict(porady=doradca.mapa(t,r,rzad,c),werdykt=r['werdykt'],zle=[list(z) for z in r['zle']],opis=' '.join(filter(None,[f'Wskrzeszenia: {w}.' if w is not None and w>1 else 'Brak wskrzeszeń.' if w==0 and not any('wskrzesze' in z[1] for z in r['zle']) else '','Zyskujesz: '+', '.join(r['dobre'])+'.' if r['dobre'] else '','Nie znam: '+'; '.join(r['nieznane'])+'.' if r['nieznane'] else '','' if r['zle'] else r['opis']])))

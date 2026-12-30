@@ -1,38 +1,35 @@
 """Czy mapa (Waystone) ze skopiowanego opisu (Ctrl+C) jest bezpieczna dla postaci. Lista modow: poe2db.tw/us/Waystones.
 
-Kazdy grozny mod ma wage 1-3 (3 = bardzo grozny) wedlug profilu. Progi werdyktu sa szacunkiem:
-  'nie'    - suma wag >= 8 albo co najmniej dwa mody o wadze 3,
-  'uwazaj' - jakis mod o wadze >= 2 albo suma >= 3 albo nierozpoznana linia albo mapa niezidentyfikowana,
-  'dobra'  - reszta.
-Do sumy wchodza tez: malo wskrzeszen (0 -> 2, 1 -> 1) i kilka modow na obrazenia naraz (3 lub wiecej -> +2).
+Kazdy mod ma kolor wedlug profilu (podzial zatwierdzil uzytkownik 2026-12-30, progi sa szacunkiem):
+  3 czerwony - grozny dla kazdego, tylko te licza sie do werdyktu,
+  2 zolty    - grozny tylko dla niektorych postaci ('_kiedy' mowi, dla jakich),
+  1 szary    - utrudnienie, 0 - nie dotyczy postaci, nie pokazujemy.
+Werdykt: 'nie' od tylu czerwonych, ile ma klucz '_nie'; 'uwazaj' od jednego czerwonego, przy nieznanej linii
+i przy mapie niezidentyfikowanej; 'dobra' - reszta.
 
-Profil to slownik: klucz reguly -> waga (int) albo progi ((od_wartosci, waga), ...). Brak klucza = mod obojetny.
-ocen(t) uzywa PROFIL (Lich, Energy Shield, obrazenia chaosem w czasie), ocen(t, OGOLNY) profilu neutralnego,
-profil_z({'klucz': waga}) daje OGOLNY z wlasnymi zmianami."""
+Profil to slownik: klucz reguly -> kolor (int) albo progi ((od_wartosci, kolor), ...). Brak klucza = mod obojetny.
+ocen(t) uzywa PROFIL (Lich, Energy Shield, obrazenia chaosem w czasie), ocen(t, OGOLNY) profilu dla kazdej postaci,
+profil_z({'klucz': kolor}) daje OGOLNY z wlasnymi zmianami."""
 import re
 
-# profil ogolny, bez zalozen o buildzie (wszystkie wagi: szacunek)
-OGOLNY={'maks_odp':((0,2),(5,3)),'penetracja':((0,2),(12,3)),'ekstra_ogien':((0,1),(15,2)),'ekstra_zimno':((0,1),(15,2)),
-'ekstra_blysk':((0,1),(15,2)),'ekstra_chaos':((0,1),(15,2)),'obrazenia':((0,1),(15,2)),'szybkosc':2,'kryt':((0,1),(200,2)),
-'zycie_potworow':((20,1),),'odp_potworow':((30,1),),'pancerni':1,'unikajacy':1,'es_potworow':1,'trucizna':((0,1),(27,2)),
-'krwawienie':((0,1),(15,2)),'prog_stanow':0,'lamanie_pancerza':1,'celnosc':1,'ogluszenie':1,'stany':1,'pociski':2,'obszar':1,
-'enfeeble':2,'temporal':2,'slabosc_zywiolow':3,'plonaca':1,'lodowa':1,'porazajaca':2,'flaszki':1,'odzyskiwanie':((0,2),(30,3)),
-'cooldown':1,'mniej_krytow':1,'klatwy':1,'rzadkie_mod':1,'delirium':2,'bez_obrazen':3,'spowolnienie':2,'winorosle':2,
-'naznaczenie':2,'mana_ziemia':1,'dusze':1,'abyss_tlum':1,'abyss_boss':1,'abyss_mody':1}
+# dla kazdej postaci
+OGOLNY={'_nie':2,
+**dict.fromkeys(('maks_odp','penetracja','odzyskiwanie','kryt','slabosc_zywiolow','bez_obrazen'),3),
+**dict.fromkeys(('ekstra_ogien','ekstra_zimno','ekstra_blysk','ekstra_chaos','szybkosc','trucizna','krwawienie','odp_potworow','pancerni','unikajacy','klatwy',
+    'spowolnienie','winorosle','naznaczenie','mana_ziemia','dusze','abyss_tlum','abyss_boss','abyss_mody'),2),
+**dict.fromkeys(('obrazenia','zycie_potworow','es_potworow','prog_stanow','lamanie_pancerza','celnosc','ogluszenie','stany','pociski','obszar','enfeeble','temporal',
+    'plonaca','lodowa','porazajaca','flaszki','cooldown','mniej_krytow','rzadkie_mod','delirium'),1),
+'_kiedy':{**dict.fromkeys(('ekstra_ogien','ekstra_zimno','ekstra_blysk'),'groźne przy odporności poniżej 75%'),'ekstra_chaos':'groźne przy niskiej odporności na chaos',
+    'szybkosc':'groźne dla wolnych postaci do walki wręcz','trucizna':'groźne przy Energy Shield','krwawienie':'groźne przy Energy Shield',
+    'odp_potworow':'przeszkadza przy obrażeniach od żywiołów','pancerni':'przeszkadza przy atakach','unikajacy':'przeszkadza przy atakach','klatwy':'przeszkadza, gdy używasz klątw'}}
 
-# Lich: ~7000 ES, ~1150 zycia, chaos w czasie, odpornosci 75 prawie bez zapasu, Despair i Temporal Chains
-PROFIL={**OGOLNY,
-'maks_odp':((0,2),(5,3)),            # zapasu i tak nie ma
-'penetracja':((0,2),(9,3)),          # (szacunek)
-'ekstra_chaos':((0,2),(15,3)),       # chaos zdejmuje ES podwojnie, odpornosc rowno 75 (szacunek)
-'krwawienie':2,                      # krwawienie omija ES, a zycia malo (szacunek)
-'slabosc_zywiolow':3,                # zapas odpornosci 0-17, spadnie ponizej limitu
-'odzyskiwanie':((0,2),(30,3)),       # ES musi sie odnawiac (szacunek)
-'zycie_potworow':((20,1),),          # tylko dluzsze walki (szacunek)
-'odp_potworow':0,'pancerni':0,'unikajacy':0,'es_potworow':0,'lamanie_pancerza':0,'celnosc':0,'mniej_krytow':0,   # nie dotyczy chaosu w czasie (szacunek)
-'enfeeble':1,                        # (szacunek)
-'klatwy':((0,1),(40,2)),             # slabsze Despair i Temporal Chains (szacunek)
-'flaszki':1,'ogluszenie':1,'bez_obrazen':2}
+# Lich, 87 poziom: ~10400 ES, ~1170 zycia, chaos w czasie, odpornosci 81/103/82/91 przy limicie 75.
+# Gracz robi T15 z 6 modami i nie ginie (2026-12-30), dlatego "nie" dopiero od trzech czerwonych
+PROFIL={**OGOLNY,'_nie':3,'_kiedy':{},
+# odpornosci na limicie, szybka postac na dystans; Eternal Life: zycie sie nie zmienia, dopoki jest ES, wiec trucizna i krwawienie niegrozne
+**dict.fromkeys(('ekstra_ogien','ekstra_zimno','ekstra_blysk','ekstra_chaos','szybkosc','trucizna','krwawienie'),1),
+# nie dotyczy chaosu w czasie i Energy Shield
+**dict.fromkeys(('odp_potworow','pancerni','unikajacy','es_potworow','lamanie_pancerza','celnosc','mniej_krytow','lodowa','plonaca','flaszki','prog_stanow'),0)}
 
 # (klucz, regex, opis); {n} = liczba z linii. Klucz None = linia znana, nic nie zmienia.
 REGULY=[(k,re.compile(r,re.I),o) for k,r,o in [
@@ -87,7 +84,6 @@ REGULY=[(k,re.compile(r,re.I),o) for k,r,o in [
 (None,r'more Effectiveness|Magic and Rare Monsters|chance of Monster Modifiers|increased Rare Monsters|increased Magic Monsters',''),
 (None,r'Waystones (found|dropped)|Rarity of Items|Pack [Ss]ize',''),
 (None,r'additional Abyss|Abyss(es|al)? .*(Monsters|Experience|Depths|Rewards|Pits|Cracks)|Abyss (Pits|Cracks)|Incubator Queens|spawned from Abysses','')]]
-OBRAZENIA={'maks_odp','penetracja','ekstra_ogien','ekstra_zimno','ekstra_blysk','ekstra_chaos','obrazenia','kryt','szybkosc'}
 NAGRODY=[('Waystone Drop Chance','Szansa na Waystone'),('Item Rarity','Rzadkość przedmiotów'),('Pack Size','Wielkość grup'),
 ('Monster Rarity','Rzadkie potwory'),('Monster Effectiveness','Siła potworów')]
 # linie opisu, ktore nie sa modami
@@ -129,7 +125,7 @@ def ocen(tekst,profil=None):
         wskrzeszenia=int(r[1]) if r else None,tier=int(tm[1] or tm[2]) if tm else None,nieznane=[],opis='')
     if re.search(r'^\s*Unidentified\s*$',t,re.M):
         wyn['opis']='Mapa niezidentyfikowana – najpierw ją zidentyfikuj.';return wyn
-    zle=wyn['zle'];kryt={};obr=set()
+    zle=wyn['zle'];kryt={};kiedy=profil.get('_kiedy',{})
     for x in _linie(t):
         regula=next(((k,o,m) for k,rx,o in REGULY if (m:=rx.search(x))),None)
         if not regula: wyn['nieznane'].append(x);continue
@@ -142,25 +138,21 @@ def ocen(tekst,profil=None):
         if k in('kryt','kryt_bonus'): kryt[k]=n;continue
         w=_waga(profil,k,n)
         opis=o.format(n=n or 1) if m or '{n}' not in o else o.split(' {n}')[0].rstrip(' -+(:')
-        if w and (w,opis) not in zle:
-            zle.append((w,opis))
-            if k in OBRAZENIA: obr.add(k)
+        if k in kiedy: opis+=f' ({kiedy[k]})'
+        if w and (w,opis) not in zle: zle.append((w,opis))
     if kryt:   # dwie linie jednego moda liczone raz
         w=_waga(profil,'kryt',kryt.get('kryt',0))
         if w:
             zle.append((w,'Mocne Crity potworów:'+''.join([f' szansa +{kryt["kryt"]}%' if 'kryt' in kryt else '',
-                f' bonus +{kryt["kryt_bonus"]}%' if 'kryt_bonus' in kryt else ''])));obr.add('kryt')
-    if len(obr)>=3: zle.append((2,f'Kilka modów na obrażenia naraz ({len(obr)})'))
-    rv=wyn['wskrzeszenia']
-    if rv is not None and rv<2: zle.append((2-rv,'Brak wskrzeszeń' if rv==0 else 'Tylko 1 wskrzeszenie'))
+                f' bonus +{kryt["kryt_bonus"]}%' if 'kryt_bonus' in kryt else ''])))
     zle.sort(key=lambda z:-z[0])
-    suma=sum(w for w,_ in zle)
-    if suma>=8 or sum(w==3 for w,_ in zle)>=2: wyn['werdykt']='nie'
-    elif suma>=3 or any(w>=2 for w,_ in zle) or wyn['nieznane']: wyn['werdykt']='uwazaj'
+    czerwone=sum(w==3 for w,_ in zle)
+    if czerwone>=profil.get('_nie',2): wyn['werdykt']='nie'
+    elif czerwone or wyn['nieznane']: wyn['werdykt']='uwazaj'
     else: wyn['werdykt']='dobra'
     top=', '.join(o for _,o in zle[:2])
     if wyn['werdykt']=='nie': wyn['opis']=f'Nie wchodź: {top}.'
-    elif wyn['nieznane'] and not any(w>=2 for w,_ in zle): wyn['opis']='Uważaj: są mody, których nie znam – przeczytaj je sam.'
+    elif wyn['nieznane'] and not czerwone: wyn['opis']='Uważaj: są mody, których nie znam – przeczytaj je sam.'
     elif wyn['werdykt']=='uwazaj': wyn['opis']=f'Uważaj: {top}.'
     else: wyn['opis']=f'Można wchodzić, drobiazgi: {top}.' if zle else 'Można wchodzić, nic groźnego.'
     return wyn

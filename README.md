@@ -10,6 +10,7 @@ Liczy wszystko na tym komputerze, bez AI i bez tokenów. Uruchom: `Start.bat`.
 | **F10** | Cena przedmiotu. Najpierw najedź na przedmiot i wciśnij Ctrl+C. |
 | **F8** | Nowa ekspedycja, czyści mapkę. |
 | **F7** | Wartość otwartej zakładki skrytki albo nagród Ritual: suma i co najcenniejsze. |
+| **F6** | Mapa skończona, dla licznika w sekcji Farma. |
 
 Po F7, F9 i F10 wynik pojawia się w małym okienku nad grą. Zostaje, dopóki go nie zamkniesz, i można je przesunąć. Klawisze zmienisz w Ustawieniach.
 
@@ -19,7 +20,8 @@ Po F7, F9 i F10 wynik pojawia się w małym okienku nad grą. Zostaje, dopóki g
 - **Ekspedycja:** kamienie, nagrody i mapka z planem.
 - **Ceny:** ostatnio sprawdzone przedmioty. Ceny z poe.ninja odświeżają się same co 30 minut.
 - **Łupy:** licznik tego, co wypadło z ekspedycji. Po 10 zapisanych plan liczy skrzynie z Twoich danych.
-- **Ustawienia:** widoczność okna i okienek, zawsze na wierzchu, klawisze, wielkość tekstu, kolor, animacje, start z Windowsem.
+- **Farma:** licznik zarobku na mapach, krótkie kroki i koszt tabletów dla każdej strategii.
+- **Ustawienia:** widoczność okna i okienek, zawsze na wierzchu, klawisze, wielkość tekstu, kolor, animacje, start z Windowsem, lista „Co nowego”.
 
 ## Obsługa ekspedycji
 - Wybierz **Zwykła** albo **Duża** (15 ładunków).
@@ -32,7 +34,23 @@ Po F7, F9 i F10 wynik pojawia się w małym okienku nad grą. Zostaje, dopóki g
 - Waystone.y i rzadkie przedmioty program porównuje z ofertami na oficjalnym rynku. To ceny wystawienia, a nie sprzedaży.
 
 ## Waystone'y
-Ctrl+C na mapie i F10: oprócz ceny zobaczysz „Możesz wchodzić”, „Ostrożnie” albo „Nie wchodź” i powody. Postać wybierasz w Ustawieniach. Progi to szacunek, a nie dane z gry.
+Ctrl+C na mapie i F10: oprócz ceny zobaczysz „Możesz wchodzić”, „Ostrożnie” albo „Nie wchodź” i powody. Postać wybierasz w Ustawieniach.
+- **Czerwone:** groźne dla każdego. Tylko one decydują o ocenie.
+- **Żółte:** groźne dla niektórych postaci. W nawiasie jest napisane, dla jakich.
+- **Szare:** zwykłe utrudnienia.
+
+Dla „Każda” jeden czerwony to „Ostrożnie”, a dwa to „Nie wchodź”. Dla Licha „Nie wchodź” jest od trzech. Progi to szacunek, a nie dane z gry.
+
+Pod oceną jest porada, co zrobić z mapą: ile Exalted dorzucić, jakie tablety włożyć, czy użyć Vaal Orba, czy sprzedać. Ctrl+C i F10 na tablecie powie, czy pasuje do strategii wybranej w Farmie i ile kosztuje jedno użycie.
+
+## Farma
+Licznik zarobku na mapach, żeby porównać strategie na własnych danych.
+1. Wybierz strategię i kliknij **Zacznij pomiar**.
+2. Otwórz w skrytce zakładkę z walutą i wciśnij F7. Tak samo inne zakładki, do których odkładasz łup. Kliknij **Start**.
+3. Po każdej mapie wciśnij **F6**. Najlepiej zrób 10 map.
+4. Kliknij **Zakończ**, odłóż łup do tych samych zakładek i przeczytaj je znowu przez F7. Kliknij **Zapisz wynik**.
+
+Orby zużyte na mapy odejmują się same, jeśli leżą w tych zakładkach. Tablety program odejmuje po średniej cenie. Sprzedany sprzęt dopisz ręcznie.
 
 ## Ritual
 Otwórz okno nagród i wciśnij F7. Program wskaże najcenniejszą rzecz z ceną na giełdzie. Kosztu w Tribute nie widać na ekranie bez najechania, więc porównaj go sam. Sprzęt sprawdź przez Ctrl+C i F10.

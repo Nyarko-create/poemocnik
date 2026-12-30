@@ -61,6 +61,47 @@ class Guzik(tk.Canvas):
     def _mal(s,t): s.t=t;s.im=ksztalt(*s.wh,px(10),mix(s.a,s.b,round(t*6)/6),s['bg']);s.itemconfig(s.i,image=s.im)
     def _do(s,c): a=s.t;anim(s,110,lambda t:s._mal(a+(c-a)*t))
     def napis(s,t): s.itemconfig(s.tx,text=t)
+class Mapka(tk.Canvas):
+    """mapka do ogladania: kolko przybliza w miejscu kursora, przeciaganie przesuwa, przyciski w rogu.
+    Rysuje sie od nowa przy kazdym widoku. pam = slownik z zapamietanym widokiem, klik(punkt,'l'|'p') = klikniecie bez przeciagania"""
+    def __init__(s,p,m,zn,pam,w=10,h=10,klik=None):
+        super().__init__(p,width=w,height=h,bg=TLO,highlightthickness=0,bd=0,cursor='fleur');s.m,s.zn,s.pam,s.kl=m,zn,pam,klik;s.o=s.create_image(0,0,anchor='nw');s.cz=None;s.wh=(0,0);s.od=None
+        s.g=[Guzik(s,ikon=i,cmd=c,n=10,wys=28) for i,c in(('\ue710',lambda:s.zoom(1.5)),('\ue738',lambda:s.zoom(1/1.5)),('\ue9a6',s.calosc))]
+        s.bind('<Configure>',lambda e:s.rozmiar(e.width,e.height));s.bind('<MouseWheel>',lambda e:s.zoom(1.25**(e.delta/120),e.x,e.y))
+        s.bind('<Button-1>',s._l);s.bind('<B1-Motion>',s._c);s.bind('<ButtonRelease-1>',s._p);s.bind('<Button-3>',lambda e:s.kl and s.kl(s.punkt(e.x,e.y),'p'))
+        if w>10: s.rozmiar(w,h)
+    def rozmiar(s,w,h):
+        if w<50 or h<50 or (w,h)==s.wh: return
+        s.wh=(w,h)
+        for i,g in enumerate(s.g): g.place(x=w-px(8),y=px(8+34*i),anchor='ne')
+        s.rys()
+    def rys(s):
+        s.cz=None;w,h=s.wh;im=s.m.rysuj(w,h,zn=s.zn,wid=s.pam.get('wid'));s.xy=((w-im.width)//2,(h-im.height)//2);im.paste(TLO,(0,0),_rogi(im.width,im.height,px(14)));s.im=ImageTk.PhotoImage(im);s.itemconfig(s.o,image=s.im);s.coords(s.o,*s.xy)
+    def odswiez(s):
+        if s.cz is None: s.cz=s.after(8,s.rys)
+    def punkt(s,x,y): l,g,k=s.m.uklad;return (x-s.xy[0])/k+l,(y-s.xy[1])/k+g
+    def ustaw(s,x,y,k):
+        """nie dalej niz calosc i nie poza mapke"""
+        X,Y,K=s.m.calosc
+        if k<=K*1.02: s.pam.pop('wid',None)
+        else: a,b=s.wh[0]/2,s.wh[1]/2;s.pam['wid']=(min(X+a/K,max(X-a/K,x)),min(Y+b/K,max(Y-b/K,y)),min(k,max(45*St.s,K)))
+        s.odswiez()
+    def zoom(s,f,x=None,y=None):
+        """miejsce pod kursorem zostaje pod kursorem"""
+        w,h=s.wh;x,y=(w/2,h/2) if x is None else (x,y);W=s.pam.get('wid') or s.m.calosc;k=min(W[2]*f,max(45*St.s,s.m.calosc[2]));px_,py_=W[0]+(x-w/2)/W[2],W[1]+(y-h/2)/W[2];s.ustaw(px_-(x-w/2)/k,py_-(y-h/2)/k,k)
+    def calosc(s): s.pam.pop('wid',None);s.odswiez()
+    def _l(s,e): s.od=(e.x,e.y,s.pam.get('wid'),False)
+    def _c(s,e):
+        if not s.od: return
+        x,y,W,r=s.od
+        if not r and abs(e.x-x)+abs(e.y-y)<px(6): return
+        s.od=(x,y,W,True)
+        if W: s.ustaw(W[0]-(e.x-x)/W[2],W[1]-(e.y-y)/W[2],W[2])
+    def _p(s,e):
+        o,s.od=s.od,None
+        if o and not o[3] and s.kl: s.kl(s.punkt(e.x,e.y),'l')
+@lru_cache(4)
+def _rogi(w,h,r): m=Image.new('L',(w*3,h*3),255);ImageDraw.Draw(m).rounded_rectangle((0,0,w*3-1,h*3-1),r*3,fill=0);return m.resize((w,h),Image.LANCZOS)
 class Przelacznik(tk.Canvas):
     def __init__(s,p,v,cmd=None):
         s.W,s.H=px(44),px(24);super().__init__(p,width=s.W,height=s.H,bg=p['bg'],highlightthickness=0,bd=0,cursor='hand2');s.v=bool(v);s.cmd=cmd;s.i=s.create_image(0,0,anchor='nw');s._mal(float(s.v));s.bind('<ButtonRelease-1>',s._klik)
@@ -114,7 +155,7 @@ class Dymek(tk.Toplevel):
         if s.winfo_exists(): anim(s,ms,lambda t:s.attributes('-alpha',s.kr*(1-t)),s.destroy)
     def przesuwny(s,w):
         """przeciaganie za dowolne miejsce bez wlasnej akcji"""
-        if not isinstance(w,Guzik):
+        if not isinstance(w,(Guzik,Mapka)):
             w.bind('<Button-1>',s._l,add='+');w.bind('<B1-Motion>',s._c,add='+');w.bind('<ButtonRelease-1>',lambda e:s.po and s.po(s.winfo_x(),s.winfo_y()),add='+')
             for d in w.winfo_children(): s.przesuwny(d)
     def _l(s,e): s.d=(e.x_root-s.winfo_x(),e.y_root-s.winfo_y())

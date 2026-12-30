@@ -1,0 +1,21 @@
+# 1.6
+## Nowe
+- Farma: licznik zarobku na mapach. Zapisz stan skrytki przed graniem i po, a zobaczysz zysk na godzinę i porównasz strategie. F6 zalicza skończoną mapę.
+- Porady do map i tabletów pod F10: ile Exalted dorzucić, jakie tablety włożyć, czy użyć Vaal Orba, czy lepiej sprzedać.
+- Po aktualizacji program pokazuje, co się zmieniło. Listę otworzysz też w Ustawieniach.
+- Mapkę ekspedycji można przybliżać kółkiem i przesuwać myszą.
+- Duża ekspedycja: wybór wyspy z podpowiedzią, co znaczy na niej X, i przełącznik „Runy dalej”.
+
+## Działa lepiej
+- Skrzynie w ekspedycji: złote, niebieskie i białe flagi mylą się dużo rzadziej, a skały, potwory i ikony nie są już brane za flagi.
+- Bossy w zwykłej ekspedycji: śnieg i potwory pod minimapą nie udają już znaku X.
+- Duża ekspedycja: nagrody z przepisów krótszych niż kamień, stałe wzmocnienia (Boon) i omijanie kamieni, które nie są warte walki.
+- Ikony na minimapie są czytane także przy ciemniejszym obrazie.
+- Numery ładunków nie zasłaniają znaków na mapce.
+- Ocena map: czerwone modyfikatory są groźne dla każdego, żółte tylko dla niektórych postaci, z wyjaśnieniem dla jakich.
+
+# 1.5
+## Działa lepiej
+- Ceny niebieskich przedmiotów (klejnoty, broń, flaszki) działają, wcześniej rynek odrzucał zapytanie.
+- X tylko chowa okno na pasek zadań, klawisze działają dalej. Program wyłączysz w Ustawieniach.
+- Drugie uruchomienie pokazuje okno, które już działa.
