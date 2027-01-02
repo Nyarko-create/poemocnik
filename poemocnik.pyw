@@ -2,6 +2,8 @@
 Program niczego nie klika i nie wysyla do gry, nie czyta jej pamieci ani plikow."""
 import sys,os,re,ctypes,threading,queue,time,json,webbrowser,traceback
 os.chdir(os.path.dirname(os.path.abspath(__file__)))
+try: ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID('Poemocnik')   # na pasku zadan wlasna ikona, a nie Pythona
+except Exception: pass
 try: ctypes.windll.shcore.SetProcessDpiAwareness(2)
 except Exception: pass
 import tkinter as tk
@@ -9,7 +11,7 @@ from ctypes import wintypes
 import numpy as np
 from PIL import ImageGrab,ImageTk,Image
 import win32gui,win32clipboard
-import mapa as M,mala,autostart,ui,rynek,lupy,skrytka,waystone,aktualizacja,doradca,farma
+import mapa as M,mala,autostart,ui,rynek,lupy,skrytka,spoils,waystone,aktualizacja,doradca,farma,zasobnik
 from ui import *
 from nagrody import nagrody
 from ceny import ceny
@@ -17,7 +19,7 @@ from przedmiot import wycen,_pyt
 MUTEX='Poemocnik-jedna-kopia';SLAD='dane/przebieg.txt'
 UST=os.environ.get('POEMOCNIK_UST','dane/ustawienia.json')
 DOM=dict(duza=False,ile_duza=15,poziom=72,wyspa='inna',dalej=True,zasieg=0,wybuch=0,geo='1040x760+120+80',tier=10,ile=5,boss=True,wierzch=False,krycie=100,krycie_okienek=96,postac='ogolna',klawisze=dict(widok='F9',cena='F10',nowa='F8',skan='F7',mapa='F6'),tekst=1.0,akcent='Fiolet',ruch=True,poz=[24,150],historia=[],widziana='1.5')   # 1.5 nie znala jeszcze tego pola
-OPISY=dict(widok=('Dodaj widok ekspedycji','\ue722'),cena=('Pokaż cenę przedmiotu','\ue8ec'),nowa=('Zacznij nową ekspedycję','\ue72c'),skan=('Policz skrytkę albo Ritual','\ue719'),mapa=('Mapa skończona (licznik w Farmie)','\ue707'))
+OPISY=dict(widok=('Dodaj widok ekspedycji','\ue722'),cena=('Pokaż cenę przedmiotu','\ue8ec'),nowa=('Zacznij nową ekspedycję','\ue72c'),skan=('Policz skrytkę, Ritual albo War Spoils','\ue719'),mapa=('Mapa skończona (licznik w Farmie)','\ue707'))
 PROFILE=dict(ogolna=waystone.OGOLNY,lich=waystone.PROFIL)
 WERDYKT=dict(dobra=('Możesz wchodzić',ZIELEN),uwazaj=('Ostrożnie',ZLOTO),nie=('Nie wchodź',CZERWIEN))
 def wczytaj():
@@ -70,11 +72,11 @@ def nowa_kopia(czekaj=.5):
     time.sleep(.03);_nr[0]=nr();return schowek()
 class Okno(tk.Tk):
     def __init__(s):
-        super().__init__();s.withdraw();s.title('Poemocnik');s.configure(bg=TLO);s.u=wczytaj();[h.update(szuka=False) for h in s.u['historia']];s.ost=None;s.minsize(860,560);s.geometry(s.na_ekran(s.u['geo']));start(s);s.styl()
+        super().__init__();s.withdraw();s.title('Poemocnik');s.ikona_okna();s.configure(bg=TLO);s.u=wczytaj();[h.update(szuka=False) for h in s.u['historia']];s.ost=None;s.minsize(860,560);s.geometry(s.na_ekran(s.u['geo']));start(s);s.styl()
         s.l=lupy.Lupy();s.f=farma.Farma();s.zbiera=False;s.wagi();s.q=queue.Queue();s.zad=queue.Queue();s.m=M.Mapa();s.c=None;s.wybor={};s.im=None;s.wid={};s.wido={};s.kam=[];s.stan='';s.dym=None;s.wynik=None;s.skan=None;s.rodzaj=None;s.sek=None;s.lapie=None;s.watek=0;s.zajete=[];s.nowsza=None
         s.parametry();s.nowosci=aktualizacja.zmiany(s.u['widziana']) if s.u['widziana']!=aktualizacja.WERSJA else [];s.buduj('zmiany' if s.nowosci else 'eksp')
         if s.u['widziana']!=aktualizacja.WERSJA: s.u['widziana']=aktualizacja.WERSJA;s.zapisz()
-        s.protocol('WM_DELETE_WINDOW',s.schowaj);s.schowany=False;s.bind('<Key>',s.nowy_klawisz)
+        s.tacka=None if os.environ.get('POEMOCNIK_TEST') else zasobnik.Zasobnik(s.q);s.protocol('WM_DELETE_WINDOW',s.schowaj);s.schowany=False;s.bind('<Key>',s.nowy_klawisz)
         threading.Thread(target=s.klawisze,daemon=True).start();threading.Thread(target=s.praca,daemon=True).start();s.zad.put(('ceny',False));s.sprawdz_wersje();s.after(40,s.petla);s.after(60000,s.swieze)
         s.attributes('-alpha',0.,'-topmost',s.u['wierzch']);s.deiconify();s.update_idletasks();ciemna_belka(s);ukryj_na_zrzucie(s);anim(s,220,lambda t:s.attributes('-alpha',t*s.u['krycie']/100))
     # ---------- ustawienia
@@ -99,13 +101,18 @@ class Okno(tk.Tk):
     def schowaj(s):
         """X tylko chowa okno na pasek zadan: klawisze maja dzialac dalej"""
         s.iconify()
-        if not s.schowany: s.schowany=True;s.powiadom('Działam dalej, klawisze też. Wyłączysz mnie w Ustawieniach','\ue73e',ZIELEN,4000)
+        if not s.schowany: s.schowany=True;s.powiadom('Działam dalej, klawisze też. Wyłączysz mnie prawym przyciskiem na ikonie przy zegarze','\ue73e',ZIELEN,4000)
     def report_callback_exception(s,*a):
         """pythonw nie ma konsoli, wiec blad przycisku znikalby bez sladu"""
         open('blad.txt','a',encoding='utf8').write(''.join(traceback.format_exception(*a))+'\n')
     def koniec(s):
         if s.state()=='normal': s.u['geo']=s.geometry()
+        if s.tacka: s.tacka.usun()
         s.zapisz();s.destroy()
+    def ikona_okna(s):
+        try: s.iconbitmap(default=zasobnik.IKONA)   # okno i pasek zadan
+        except tk.TclError: pass
+    def pokaz_okno(s): s.deiconify();s.lift();s.focus_force()
     # ---------- uklad
     def buduj(s,sek):
         for w in s.winfo_children():
@@ -382,6 +389,7 @@ class Okno(tk.Tk):
     def ok_cena(s,g,b,x): ikona(g,'\ue8ec',15,St.akcent).pack(side='left',padx=(px(2),px(9)));tekst(g,'Cena',12,True).pack(side='left');s.przedmiot(b,x,True)
     def ok_skan(s,g,b,r):
         """wartosc otwartego okna: najpierw to, co warto sprzedac, waluta do handlu osobno"""
+        if r.get('spoils'): return s.ok_spoils(g,b,r)
         k=s.c['kurs'];ikona(g,'\ue719',15,St.akcent).pack(side='left',padx=(px(2),px(9)));tekst(g,'Ritual' if r['ritual'] else 'Wartość',12,True).pack(side='left');W=('Divine Orb','Exalted Orb','Chaos Orb');K=Karta(b);K.pack(fill='x',pady=(0,px(8)));tekst(K.w,ex(r['suma'],k) or '0 Ex',26,True,ZIELEN).pack(anchor='w')
         if r['ritual']:   # kosztu w Tribute nie widac bez najechania, wiec program ocenia sama wartosc
             d=[q for q in r['rzeczy'] if q['razem']>=10];tekst(K.w,('Bierz albo odłóż: '+d[0]['nazwa']) if d else 'Nic drogiego, możesz losować dalej',12,kol=ZLOTO if d else SZARY,justify='left',wraplength=px(300)).pack(anchor='w');W=()
@@ -408,6 +416,29 @@ class Okno(tk.Tk):
         if r['ritual']: tekst(b,f"Sprzęt sprawdź osobno: Ctrl+C i {s.u['klawisze']['cena']}. Koszt w Tribute zobaczysz po najechaniu.",11,kol=SZARY,justify='left',wraplength=px(340)).pack(anchor='w',padx=px(4))
         elif r['nieznane'] or bc:
             K=Karta(b);K.pack(fill='x');tekst(K.w,f"Bez ceny: {len(r['nieznane'])+len(bc)}. Najedź, Ctrl+C i {s.u['klawisze']['cena']}",12,kol=ZLOTO).pack(anchor='w')
+            if bc: tekst(K.w,', '.join(bc),11,kol=SZARY,justify='left',wraplength=px(300)).pack(anchor='w')
+            f=tk.Frame(K.w,bg=KARTA);f.pack(anchor='w',pady=(px(6),0))
+            for m in r['miniatury']: m=m.copy();m.thumbnail((px(36),px(72)));b.foto.append(ImageTk.PhotoImage(m));tk.Label(f,image=b.foto[-1],bg=KARTA,bd=0).pack(side='left',padx=(0,px(5)))
+    def ok_spoils(s,g,b,r):
+        """War Spoils: co wziac, od najdrozszego; kazde pole to osobny wybor"""
+        k=s.c['kurs'];n=r['wziac'];R=r['rzeczy'];ikona(g,'\ue719',15,St.akcent).pack(side='left',padx=(px(2),px(9)));tekst(g,'War Spoils',12,True).pack(side='left');b.foto=[]
+        T=[q for q in R if q['cena'] is not None];B=T[:n] if n else [];C=T[len(B):]
+        def wiersz(K,q,duzy,nr=None):
+            f=tk.Frame(K.w,bg=KARTA);f.pack(fill='x',pady=px(3));m=q['mini'].copy();m.thumbnail((px(44 if duzy else 28),)*2);b.foto.append(ImageTk.PhotoImage(m));tk.Label(f,image=b.foto[-1],bg=KARTA,bd=0).pack(side='left',padx=(0,px(8)))
+            tekst(f,('od ' if q.get('od') else '')+ex(q['razem'],k),15 if duzy else 12,True,ZIELEN if duzy else SZARY).pack(side='right')
+            if q['obrot']<1500: ikona(f,'\ue7ba',10,ZLOTO).pack(side='right',padx=px(6))
+            o=tk.Frame(f,bg=KARTA);o.pack(side='left');tekst(o,(f'{nr}. ' if nr else '')+(f"{q['ile']} × " if q['ile']>1 else '')+q['nazwa'],13 if duzy else 12,duzy,anchor='w',justify='left',wraplength=px(190)).pack(anchor='w')
+            if duzy: tekst(o,f"rząd {q['wiersz']}, kolumna {q['kol']}",11,kol=SZARY).pack(anchor='w')
+        if B:
+            K=Karta(b);K.pack(fill='x',pady=(0,px(8)));tekst(K.w,f"Weź {'te '+str(len(B)) if len(B)>1 else 'to'}, razem {ex(sum(q['razem'] for q in B),k)}",14,True,ZIELEN).pack(anchor='w',pady=(0,px(4)))
+            for q in B: wiersz(K,q,True)
+        if C:
+            K=Karta(b);K.pack(fill='x',pady=(0,px(8)));tekst(K.w,'Zostaw' if B else 'Bierz od góry, tyle pozycji, ile pisze pod oknem',12,kol=SZARY if B else ZLOTO,justify='left',wraplength=px(300)).pack(anchor='w',pady=(0,px(4)))
+            for i,q in enumerate(C[:10],1): wiersz(K,q,not B and i<3,None if B else i)
+        if any(q['obrot']<1500 for q in T): tekst(b,'Znak ostrzeżenia: mały obrót, cena niepewna.',11,kol=SZARY).pack(anchor='w',padx=px(4))
+        bc=[q['nazwa'] for q in R if q['cena'] is None]
+        if r['nieznane'] or bc:   # nieznana rzecz moze byc drozsza niz polecane
+            K=Karta(b);K.pack(fill='x');tekst(K.w,f"Bez ceny: {len(r['nieznane'])+len(bc)}. Zanim wybierzesz, najedź na nie, Ctrl+C i {s.u['klawisze']['cena']}",12,kol=ZLOTO,justify='left',wraplength=px(300)).pack(anchor='w')
             if bc: tekst(K.w,', '.join(bc),11,kol=SZARY,justify='left',wraplength=px(300)).pack(anchor='w')
             f=tk.Frame(K.w,bg=KARTA);f.pack(anchor='w',pady=(px(6),0))
             for m in r['miniatury']: m=m.copy();m.thumbnail((px(36),px(72)));b.foto.append(ImageTk.PhotoImage(m));tk.Label(f,image=b.foto[-1],bg=KARTA,bd=0).pack(side='left',padx=(0,px(5)))
@@ -471,7 +502,7 @@ class Okno(tk.Tk):
                     if w and w.get('szuka'): threading.Thread(target=s.rynek,args=(dict(w),),daemon=True).start()
                 elif co=='skan':
                     if s.c is None: s.c=ceny()
-                    r=skrytka.skanuj(x,s.c);s.zachowaj(r['obraz'] if r['pol'] else x,8,'dane/skany');s.q.put(('skan',r))
+                    r=spoils.skanuj(x,s.c) or skrytka.skanuj(x,s.c);s.zachowaj(r['obraz'] if r['pol'] else x,8,'dane/skany');s.q.put(('skan',r))
                     for q in [q for q in r['rzeczy'] if q['nazwa'] in skrytka.ikonki.BILETY and q['cena'] is None]:   # bilety do Ascendancy: najtansza oferta z rynku
                         try: w=rynek.oferty([_pyt(q['nazwa'])],s.c)
                         except Exception: break
@@ -525,6 +556,8 @@ class Okno(tk.Tk):
             while True:
                 co,x=s.q.get_nowait()
                 if co=='dym': s.powiadom(*x)
+                elif co=='okno': s.pokaz_okno()
+                elif co=='wylacz': s.koniec();return
                 elif co=='ceny':
                     if x: s.powiadom('Ceny odświeżone','\ue73e',ZIELEN)
                     if s.rodzaj=='skan' and s.wynik and s.wynik.winfo_exists() and s.skan: s.skan=y=skrytka.przecen(s.skan,s.c);s.okienko('skan',lambda g,b:s.ok_skan(g,b,y))
@@ -534,9 +567,9 @@ class Okno(tk.Tk):
                     if x: s.powiadom('Klawisz zajęty: '+', '.join(x),'\ue7ba',ZLOTO,3500)
                 elif co=='auto': s.powiadom('Zapisane' if x[1] else 'Nie udało się zmienić startu','\ue73e' if x[1] else '\ue7ba',ZIELEN if x[1] else CZERWIEN)
                 elif co=='skan':
-                    if not x['pol']: s.powiadom('Nie widzę tu przedmiotów. Otwórz skrytkę albo Ritual','\ue7ba',ZLOTO,2500)
+                    if not x['pol']: s.powiadom('Nie widzę tu przedmiotów. Otwórz skrytkę, Ritual albo War Spoils','\ue7ba',ZLOTO,2500)
                     else:
-                        s.ost=None;s.skan=x;s.okienko('skan',lambda g,b:s.ok_skan(g,b,x));n=None if x['ritual'] or not x['rzeczy'] else s.f.skan(x['rzeczy'])
+                        s.ost=None;s.skan=x;s.okienko('skan',lambda g,b:s.ok_skan(g,b,x));n=None if x['ritual'] or x.get('spoils') or not x['rzeczy'] else s.f.skan(x['rzeczy'])
                         if n: s.powiadom(f"Farma: stan {s.f.faza}, zakładek {n}",'\ue73e',ZIELEN);s.odsw_farma()
                 elif co=='mapa':
                     n=s.f.mapa();m=int(s.f.czas()//60) if n else 0;s.powiadom(f'Mapa {n} z {farma.CEL}, {m} min' if n else 'Najpierw zacznij pomiar w sekcji Farma','\ue73e' if n else '\ue7ba',ZIELEN if n else ZLOTO,1700 if n else 3000);s.odsw_farma()

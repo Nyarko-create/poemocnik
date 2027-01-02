@@ -9,12 +9,12 @@ Liczy wszystko na tym komputerze, bez AI i bez tokenów. Uruchom: `Start.bat`.
 | **F9** | Dodaje widok ekspedycji: kamienie, nagrody, ceny, skrzynie, plan ładunków. Obejdź teren i naciśnij F9 w każdym miejscu. |
 | **F10** | Cena przedmiotu. Najpierw najedź na przedmiot i wciśnij Ctrl+C. |
 | **F8** | Nowa ekspedycja, czyści mapkę. |
-| **F7** | Wartość otwartej zakładki skrytki albo nagród Ritual: suma i co najcenniejsze. |
+| **F7** | Wartość otwartej zakładki skrytki albo nagród Ritual: suma i co najcenniejsze. W oknie War Spoils: co wziąć. |
 | **F6** | Mapa skończona, dla licznika w sekcji Farma. |
 
 Po F7, F9 i F10 wynik pojawia się w małym okienku nad grą. Zostaje, dopóki go nie zamkniesz, i można je przesunąć. Klawisze zmienisz w Ustawieniach.
 
-**X** w głównym oknie tylko chowa je na pasek zadań, klawisze działają dalej. Program wyłączysz w Ustawieniach. Drugie uruchomienie pokazuje okno, które już działa.
+**X** w głównym oknie tylko chowa je na pasek zadań, klawisze działają dalej. Ikona przy zegarze (pod strzałką w prawym dolnym rogu) pokazuje okno po kliknięciu, a prawy przycisk otwiera menu, w którym program wyłączysz. Możesz go też wyłączyć w Ustawieniach. Drugie uruchomienie pokazuje okno, które już działa.
 
 ## Sekcje
 - **Ekspedycja:** kamienie, nagrody i mapka z planem.
@@ -54,6 +54,9 @@ Orby zużyte na mapy odejmują się same, jeśli leżą w tych zakładkach. Tabl
 
 ## Ritual
 Otwórz okno nagród i wciśnij F7. Program wskaże najcenniejszą rzecz z ceną na giełdzie. Kosztu w Tribute nie widać na ekranie bez najechania, więc porównaj go sam. Sprzęt sprawdź przez Ctrl+C i F10.
+
+## War Spoils
+Otwórz okno War Spoils i wciśnij F7. Program pokaże, które rzeczy wziąć, żeby wyszło najwięcej według cen z poe.ninja, i w którym polu leżą. Liczbę z napisu „Take 2 items” czyta tylko dla 1 i 2. Przy innej liczbie pokazuje listę od najdroższej i bierzesz od góry. Sprzęt sprawdź przez Ctrl+C i F10.
 
 ## Skrytka
 F7 czyta tylko otwartą zakładkę. Sprawdzone na zakładce z walutami. Trzy pary Ancient Rune mają ten sam obrazek, wtedy program pokazuje obie: cenę, działanie i do czego pasują. Do sumy liczy tańszą. Ctrl+C i F10 na runie mówi, którą masz. Sprzęt i przedmioty bez ceny pokazuje osobno, wtedy użyj Ctrl+C i F10.

@@ -1,3 +1,13 @@
+# 1.7
+## Nowe
+- War Spoils: otwórz okno nagród i wciśnij F7. Program powie, co wziąć, i wskaże rząd oraz kolumnę.
+- Ikona przy zegarze: kliknięcie pokazuje okno, a prawy przycisk pozwala wyłączyć program.
+- Własna ikonka na pasku zadań.
+
+## Działa lepiej
+- Ritual: F7 rozpoznaje też nowsze okno z tytułem Favours.
+- Ritual: program odróżnia podobne Omeny po kolorze, na przykład tani Resurgence od drogiego Sinistral Erasure.
+
 # 1.6
 ## Nowe
 - Farma: licznik zarobku na mapach. Zapisz stan skrytki przed graniem i po, a zobaczysz zysk na godzinę i porównasz strategie. F6 zalicza skończoną mapę.

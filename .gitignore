@@ -11,6 +11,7 @@ testy/*
 !testy/ekran.py
 !testy/kandydaci_ekrany.py
 dane/staty.json
+dane/poemocnik.ico
 dane/ostatnie/
 dane/lupy.json*
 dane/farma.json*
