@@ -93,6 +93,17 @@ def przedmiot(a,x,y,w,h):
     s=_G(np.stack([wy(*d)[k,k] for d in((i,j) for i in(-2,0,2) for j in(-2,0,2))])).max(1);j=np.argsort(-s)[:32]
     s=_Wzory(T[j],(M&z)[j])(np.stack([wy(dx,dy) for dx in range(-3,4) for dy in range(-3,4)])).max(1)
     o=np.argsort(-s);return N[j[o[0]]],float(s[o[0]]),N[j[o[1]]],float(s[o[0]]-s[o[1]])   # nazwy, wynik, drugie nazwy, przewaga
+def _iskry(p,m):
+    """sredni kolor nasyconych punktow obrazka, bez szarego poroza i granatowego tla -> kat barwy albo None"""
+    p=p.reshape(-1,3)[m.reshape(-1)].astype(np.float32);g=p.max(1);s=g-p.min(1);w=s*(g>70)*(s>45)
+    if (w>0).sum()<25: return None
+    r,g,b=(p*w[:,None]).sum(0)/w.sum();return float(np.degrees(np.arctan2(1.732*(g-b),2*r-g-b)))
+def _kat(a,b): return abs((a-b+180)%360-180)
+def omen(a,x,y,w,h,q,d):
+    """Omen z pewnoscia tuz pod progiem: kilka ma ten sam ksztalt, a rozni je tylko kolor iskier (Resurgence ok. 6 Ex, Sinistral Erasure ok. 2750 Ex)"""
+    T,M,N=_baza();m=_zakryte();i,j=(next(k for k,n in enumerate(N) if n==v) for v in(q,d));cx,cy=x+(w-ROZM)//2,y+(h-ROZM)//2;p=a[cy:cy+ROZM,cx:cx+ROZM]
+    if p.shape[:2]!=(ROZM,ROZM): return False
+    k,b,c=_iskry(p,M[i]&m),_iskry(T[i],M[i]&m),_iskry(T[j],M[j]&m);return None not in(k,b,c) and _kat(k,b)<30 and _kat(k,c)>45
 # ---------- liczby (lewy gorny rog) i poziomy rzymskie (prawy dolny rog)
 def _jasne(a): return np.clip((a.min(2).astype(np.float32)-130)/90,0,1)
 _C=None
@@ -155,9 +166,12 @@ def nazwa(n,r):
     if not all(x.endswith(b) for x in n): return ' albo '.join(sorted(n)) if len(n)==2 else None   # dwie rozne runy z tym samym obrazkiem
     return k if k in n else None
 def okno_ritual(n):
-    """lewy gorny rog siatki nagrod Ritual (12x10 pol) albo None; szuka napisu "Tribute Remaining" na calym ekranie"""
-    t=np.load(os.path.join(K,'dane','ritual.npz'))['napis'].astype(np.float32);c=ncc(np.asarray(n.resize((n.width//2,n.height//2),Image.LANCZOS),np.float32).mean(2),t);y,x=np.unravel_index(c.argmax(),c.shape)
-    return (int(2*(x-t.shape[1]//2)-330+49),int(2*(y-t.shape[0]//2)-112+183)) if c[y,x]>.7 else None
+    """lewy gorny rog siatki nagrod Ritual (12x10 pol) albo None; szuka tytulu "Favours" albo starszego napisu "Tribute Remaining" na calym ekranie"""
+    d=np.load(os.path.join(K,'dane','ritual.npz'));g=np.asarray(n.resize((n.width//2,n.height//2),Image.LANCZOS),np.float32).mean(2)
+    for k,dx,dy,prog in(('favours',-419,154,.7),('napis',-281,71,.7)):
+        t=d[k].astype(np.float32);c=ncc(g,t);y,x=np.unravel_index(c.argmax(),c.shape)
+        if c[y,x]>prog: return int(2*(x-(0 if k=='favours' else t.shape[1]//2))+dx),int(2*(y-(0 if k=='favours' else t.shape[0]//2))+dy)
+    return None
 def pola_ritual(a):
     """siatka 12x10 stoi zawsze tak samo; granatowe pola to rzeczy, ktorych postac moze uzyc, w tym cala waluta"""
     r,g,b=(a[...,i].astype(int) for i in range(3));m=(b-r>18)&(r<48)&(abs(r-g)<10)&(b<90);o=[]
@@ -182,7 +196,7 @@ def skanuj(im,ceny,prawa=890):
             if m: o.append(dict(nazwa=m,ile=1,cena=g[0] if g else None,razem=g[0] if g else 0,obrot=g[1] if g else 0,x=p[0],y=p[1],pewnosc=round(d[1],2),przewaga=0))
             else: z.append(p)
             continue
-        q,w,_,r=przedmiot(a,*p);m=nazwa(q,poziom(a,*p)) if w>=.75 else None
+        q,w,d,r=przedmiot(a,*p);m=nazwa(q,poziom(a,*p)) if w>=.75 or w>=.68 and 'Omen' in q[0] and 'Omen' in d[0] and omen(a,*p,q,d) else None
         if m is None: z.append(p);continue
         g=min((q for x in m.split(' albo ') if (q:=ceny['gielda'].get(x))),default=None);i=liczba(a,*p) or 1;o.append(dict(nazwa=m,ile=i,cena=g[0] if g else None,razem=g[0]*i if g else 0,obrot=g[1] if g else 0,x=p[0],y=p[1],pewnosc=round(w,2),przewaga=round(r,3)))
     if R: z=_zlacz(z)
